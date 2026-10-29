@@ -1,0 +1,1598 @@
+.model small
+.stack 100h
+
+; ============================================================
+; Moon Patrol simplificado
+; Arquivo separado criado a partir dos sprites de tasks/main.asm
+; O arquivo main.asm nao foi alterado.
+; ============================================================
+
+.data
+
+; -----------------------------
+; Constantes do modo de video
+; -----------------------------
+TELA_LARG       EQU 320
+TELA_ALT        EQU 200
+SOLO_Y          EQU 193
+SEG_VIDEO       EQU 0A000h
+
+COR_PRETO       EQU 00h
+COR_VERDE       EQU 02h
+COR_CINZA       EQU 08h
+COR_AZUL_CLARO  EQU 09h
+COR_VERDE_CLARO EQU 0Ah
+COR_VERM_CLARO  EQU 0Ch
+COR_BRANCO      EQU 0Fh
+
+FUNDO_LARGURA EQU 400
+FUNDO_ALTURA  EQU 48
+
+; As faixas se sobrepoem: o terreno verde cobre a base das montanhas azuis.
+CENARIO_MONTANHAS_Y EQU 105
+CENARIO_TERRENO_Y   EQU 145
+CENARIO_BASE_Y      EQU CENARIO_MONTANHAS_Y + FUNDO_ALTURA
+CENARIO_BASE_ALT    EQU SOLO_Y - CENARIO_BASE_Y
+CENARIO_MAX_DESLOC  EQU FUNDO_LARGURA - 1
+CENARIO_VELOC       EQU 1
+
+JIPE_LARG       EQU 20
+JIPE_ALT        EQU 10
+NAVE_LARG       EQU 14
+NAVE_ALT        EQU 14
+BURACO_LARG     EQU 14
+BURACO_ALT      EQU 7
+PEDRA_LARG      EQU 14
+PEDRA_ALT       EQU 14
+CORACAO_LARG    EQU 18
+CORACAO_ALT     EQU 11
+RELOGIO_LARG    EQU 7
+RELOGIO_ALT     EQU 8
+TEMPO_INICIAL   EQU 50
+JIPE_MIN_X      EQU 0
+JIPE_MAX_X      EQU 150
+JIPE_VELOC      EQU 4
+JIPE_BASE_Y     EQU 183
+BURACO_Y        EQU 193
+PEDRA_Y         EQU 179
+JUMP_ALTURA     EQU 15
+JUMP_TOPO_FR    EQU 18
+OBJ_VELOC       EQU 2
+BURACO_SPAWN_X  EQU 340
+PEDRA_SPAWN_X   EQU 460
+BURACO_MAX_X    EQU 306
+PEDRA_MAX_X     EQU 306
+NAVE_MAX_X      EQU 306
+OFFSCREEN_WORD  EQU 60000
+
+; -----------------------------
+; Estado do jogo
+; -----------------------------
+vidas       db 3
+score       dw 0
+tempo       db TEMPO_INICIAL
+
+jipe_x      dw 10
+jipe_y      dw JIPE_BASE_Y
+jump_state  db 0
+jump_count  db 0
+
+buraco_x    dw BURACO_SPAWN_X
+pedra_x     dw PEDRA_SPAWN_X
+nave_x1     dw 330
+nave_x2     dw 370
+nave_x3     dw 420
+nave_y1     dw 50
+nave_y2     dw 72
+nave_y3     dw 42
+nave_tipo   db 0
+
+frame_count db 0
+cenario_desloc dw 0
+menu_opcao  db 0
+sair_jogo   db 0
+
+; Variaveis auxiliares para desenho
+sprite_ptr  dw 0
+sprite_w    dw 0
+sprite_h    dw 0
+sprite_x    dw 0
+sprite_y    dw 0
+
+rect_x      dw 0
+rect_y      dw 0
+rect_w      dw 0
+rect_h      dw 0
+rect_cor    db 0
+draw_y      dw 0
+
+faixa_ptr     dw 0
+faixa_w       dw 0
+faixa_h       dw 0
+faixa_y       dw 0
+faixa_desloc  dw 0
+faixa_transparente db 0
+
+texto_ptr   dw 0
+texto_linha db 0
+texto_col   db 0
+texto_cor   db 0
+
+num_buf     db "00000",0
+
+; -----------------------------
+; Textos
+; Textos com varias linhas usam 13 como separador de linha.
+; -----------------------------
+titulo db "  __  __  ___   ___  _  _",13
+       db " |  \/  |/ _ \ / _ \| \| |",13
+       db " | |\/| | (_) | (_) | .` |",13
+       db " |_|_ |_|\___/ \___/|_|\_|",13
+       db " | _ \/_\_   _| _ \/ _ \| |",13
+       db " |  _/ _ \| | |   / (_) | |__",13
+       db " |_|/_/ \_\_| |_|_\\___/|____|",0
+
+jogar  db "                ",218,196,196,196,196,196,196,196,191,"               ",13
+       db "                ",179," JOGAR ",179,"               ",13
+       db "                ",192,196,196,196,196,196,196,196,217,"               ",0
+       
+sair   db "                ",218,196,196,196,196,196,196,196,191,"               ",13
+       db "                ",179," SAIR  ",179,"               ",13
+       db "                ",192,196,196,196,196,196,196,196,217,"               ",0
+       
+txt_ajuda   db "Setas: mover/menu   Cima: pular   Enter: selecionar   Esc: sair",0
+
+txt_score   db "SCORE ",0
+
+game_over db "      ____     _     __  __  _____      ",13
+          db "     / ___|   / \   |  \/  || ____|     ",13
+          db "    | |  _   / _ \  | |\/| ||  _|       ",13
+          db "    | |_| | / ___ \ | |  | || |___      ",13
+          db "     \____|/_/   \_\|_|  |_||_____|     ",13
+          db "      ___ __     __ _____  ____   _     ",13
+          db "     / _ \\ \   / /| ____||  _ \ | |    ",13
+          db "    | | | |\ \ / / |  _|  | |_) || |    ",13
+          db "    | |_| | \ V /  | |___ |  _ < |_|    ",13
+          db "     \___/   \_/   |_____||_| \_\(_)    ",0
+          
+txt_final   db "SCORE FINAL ",0
+txt_enter   db "Pressione qualquer tecla para voltar ao menu",0
+
+; ============================================================
+; Sprites desenhados manualmente
+; ============================================================
+
+jipe db 0,0,0,0,0,0,0,0,0,0,4,0,0,0,0,0,0,0,0,0
+     db 0,0,0,0,0,0,0,0,0,0,8,0,0,2,2,2,2,2,0,0
+     db 0,0,2,2,2,2,2,2,2,2,2,2,2,2,2,3,3,3,3,0
+     db 0,2,2,2,2,2,2,2,2,2,2,2,2,3,3,3,3,3,3,2
+     db 0,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2
+     db 0,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,0
+     db 0,8,4,2,2,2,8,4,2,2,2,2,2,2,8,4,2,0,0,0
+     db 4,8,8,8,0,4,8,8,8,0,0,0,0,4,8,8,8,0,0,0
+     db 8,8,8,4,0,8,8,8,4,0,0,0,0,8,8,8,4,0,0,0
+     db 0,4,8,0,0,0,4,8,0,0,0,0,0,0,4,8,0,0,0,0
+
+buraco_01 db 6,6,0,0,0,0,0,0,0,0,0,0,6,6
+          db 6,6,0,0,0,0,0,0,0,0,0,0,6,2
+          db 2,6,6,6,0,0,0,0,0,0,0,6,6,2
+          db 2,2,2,6,6,0,0,0,0,0,0,6,2,2
+          db 2,2,2,6,6,0,0,0,0,0,6,2,2,2
+          db 2,2,6,2,2,6,0,0,0,6,2,2,2,2
+          db 2,2,2,2,2,2,6,6,6,2,2,2,2,2
+
+pedra_02 db 0,0,0,0,0,0,0,0,0,0,0,0,0,0
+         db 0,0,0,0,0,0,0,0,0,0,0,0,0,0
+         db 0,0,0,6,6,6,8,0,0,0,0,0,0,0
+         db 0,0,6,6,6,6,6,0,8,0,0,0,0,0
+         db 0,0,6,8,6,6,6,6,8,0,0,0,0,0
+         db 0,0,6,6,6,6,6,8,8,8,0,0,0,0
+         db 0,0,6,6,6,6,8,8,8,8,0,0,0,0
+         db 0,6,6,6,6,6,8,8,6,8,8,0,0,0
+         db 0,6,6,6,6,6,8,6,6,6,8,0,0,0
+         db 0,6,6,6,6,8,6,6,6,6,8,0,0,0
+         db 0,6,6,6,8,6,6,6,6,8,8,0,0,0
+         db 6,6,6,6,6,6,6,6,8,8,8,8,0,0
+         db 6,6,6,6,6,6,8,6,6,6,8,8,0,0
+         db 6,6,6,6,6,6,6,6,8,8,8,8,8,0
+
+relogio db 0,0,14,14,14,0,0
+        db 0,14,14,7,14,14,0
+        db 14,14,14,7,14,14,14
+        db 14,14,14,7,14,14,14
+        db 14,14,14,7,7,7,14
+        db 14,14,14,14,14,14,14
+        db 0,14,14,14,14,14,0
+        db 0,0,14,14,14,0,0
+
+nave_01 db 0,0,0,0,0,0,5,5,0,0,0,0,0,0
+        db 0,0,0,0,5,5,4,4,5,5,0,0,0,0
+        db 0,0,0,5,4,4,4,4,4,4,5,0,0,0
+        db 0,0,0,5,4,14,4,4,14,4,5,0,0,0
+        db 0,0,5,4,4,4,4,4,4,4,4,5,0,0
+        db 0,5,4,4,4,4,4,4,4,4,4,4,5,0
+        db 5,4,4,4,5,5,5,5,5,5,4,4,4,5
+        db 0,0,5,0,0,4,0,0,4,0,0,5,0,0
+        db 0,5,0,0,0,0,4,4,0,0,0,0,5,0
+        db 0,0,5,0,0,0,0,0,0,0,0,5,0,0
+        db 0,0,0,0,0,0,0,0,0,0,0,0,0,0
+        db 0,0,0,0,0,0,0,0,0,0,0,0,0,0
+        db 0,0,0,0,0,0,0,0,0,0,0,0,0,0
+        db 0,0,0,0,0,0,0,0,0,0,0,0,0,0
+
+nave_02 db 0,0,0,5,5,5,5,0,0,0,0,0,0,0
+        db 0,0,5,14,5,5,14,5,0,0,0,0,0,0
+        db 0,0,5,14,5,5,14,5,0,0,0,0,0,0
+        db 0,0,5,5,5,5,5,5,0,0,0,0,0,0
+        db 0,0,5,5,5,5,5,5,0,0,0,0,0,0
+        db 0,0,0,5,4,4,5,0,0,0,0,0,0,0
+        db 0,0,5,5,0,0,5,5,0,0,0,0,0,0
+        db 0,4,5,0,0,0,0,5,4,0,0,0,0,0
+        db 5,5,0,0,0,0,0,0,5,5,0,0,0,0
+        db 5,0,0,0,0,0,0,0,0,5,0,0,0,0
+        db 0,0,0,0,0,0,0,0,0,0,0,0,0,0
+        db 0,0,0,0,0,0,0,0,0,0,0,0,0,0
+        db 0,0,0,0,0,0,0,0,0,0,0,0,0,0
+        db 0,0,0,0,0,0,0,0,0,0,0,0,0,0
+
+nave_03 db 0,0,5,0,0,0,0,0,0,0,0,5,0,0
+        db 0,0,5,5,0,0,0,0,0,0,5,5,0,0
+        db 0,0,0,5,5,0,0,0,0,5,5,0,0,0
+        db 0,0,0,0,5,0,0,0,0,5,0,0,0,0
+        db 5,5,14,14,14,14,14,14,14,14,14,14,5,5
+        db 0,5,5,14,14,14,14,14,14,14,14,5,5,0
+        db 0,0,5,5,14,14,14,14,14,14,5,5,0,0
+        db 0,0,0,5,5,14,14,14,14,5,5,0,0,0
+        db 0,0,0,0,5,5,5,5,5,5,0,0,0,0
+        db 0,0,0,0,0,0,0,0,0,0,0,0,0,0
+        db 0,0,0,0,0,0,0,0,0,0,0,0,0,0
+        db 0,0,0,0,0,0,0,0,0,0,0,0,0,0
+        db 0,0,0,0,0,0,0,0,0,0,0,0,0,0
+        db 0,0,0,0,0,0,0,0,0,0,0,0,0,0
+
+coracao_03 db 0,0,4,4,0,0,4,4,0,0,4,4,0,0,4,4,0,0
+           db 0,0,4,4,0,0,4,4,0,0,4,4,0,0,4,4,0,0
+           db 4,4,0,0,4,4,0,0,4,4,4,4,4,4,4,4,4,4
+           db 4,4,0,0,4,4,0,0,4,4,4,4,4,4,4,4,4,4
+           db 4,4,0,0,4,4,0,0,4,4,4,4,4,4,4,4,4,4
+           db 4,4,0,0,4,4,0,0,4,4,4,4,4,4,4,4,4,4
+           db 0,0,4,4,0,0,4,4,0,0,4,4,4,4,4,4,0,0
+           db 0,0,4,4,0,0,4,4,0,0,4,4,4,4,4,4,0,0
+           db 0,0,4,4,0,0,4,4,0,0,4,4,4,4,4,4,0,0
+           db 0,0,0,0,4,4,0,0,4,4,0,0,4,4,0,0,0,0
+           db 0,0,0,0,4,4,0,0,4,4,0,0,4,4,0,0,0,0
+
+coracao_02 db 0,0,4,4,0,0,4,4,0,0,4,4,0,0,0,0,0,0
+           db 0,0,4,4,0,0,4,4,0,0,4,4,0,0,0,0,0,0
+           db 4,4,0,0,4,4,4,4,4,4,4,4,4,4,0,0,0,0
+           db 4,4,0,0,4,4,4,4,4,4,4,4,4,4,0,0,0,0
+           db 4,4,0,0,4,4,4,4,4,4,4,4,4,4,0,0,0,0
+           db 4,4,0,0,4,4,4,4,4,4,4,4,4,4,0,0,0,0
+           db 0,0,4,4,0,0,4,4,4,4,4,4,0,0,0,0,0,0
+           db 0,0,4,4,0,0,4,4,4,4,4,4,0,0,0,0,0,0
+           db 0,0,4,4,0,0,4,4,4,4,4,4,0,0,0,0,0,0
+           db 0,0,0,0,4,4,0,0,4,4,0,0,0,0,0,0,0,0
+           db 0,0,0,0,4,4,0,0,4,4,0,0,0,0,0,0,0,0
+
+coracao_01 db 0,0,4,4,0,0,4,4,0,0,0,0,0,0,0,0,0,0
+           db 0,0,4,4,0,0,4,4,0,0,0,0,0,0,0,0,0,0
+           db 4,4,4,4,4,4,4,4,4,4,0,0,0,0,0,0,0,0
+           db 4,4,4,4,4,4,4,4,4,4,0,0,0,0,0,0,0,0
+           db 4,4,4,4,4,4,4,4,4,4,0,0,0,0,0,0,0,0
+           db 4,4,4,4,4,4,4,4,4,4,0,0,0,0,0,0,0,0
+           db 0,0,4,4,4,4,4,4,0,0,0,0,0,0,0,0,0,0
+           db 0,0,4,4,4,4,4,4,0,0,0,0,0,0,0,0,0,0
+           db 0,0,4,4,4,4,4,4,0,0,0,0,0,0,0,0,0,0
+           db 0,0,0,0,4,4,0,0,0,0,0,0,0,0,0,0,0,0
+           db 0,0,0,0,4,4,0,0,0,0,0,0,0,0,0,0,0,0
+
+; Cenario convertido sera inserido aqui pelo conversor.
+
+
+; Cenario convertido dos bitmaps criados pela equipe.
+cenario_montanhas db 252 dup(00h), 9 dup(09h), 87 dup(00h), 09h, 9 dup(01h), 4 dup(09h), 38 dup(00h)
+        db 204 dup(00h), 3 dup(09h), 44 dup(00h), 09h, 7 dup(01h), 2 dup(09h), 36 dup(00h)
+        db 9 dup(09h), 42 dup(00h), 9 dup(01h), 5 dup(09h), 38 dup(00h)
+        db 23 dup(00h), 4 dup(09h), 25 dup(00h), 8 dup(09h), 24 dup(00h), 6 dup(09h), 4 dup(01h)
+        db 3 dup(09h), 106 dup(00h), 3 dup(09h), 4 dup(01h), 36 dup(00h), 3 dup(09h), 11 dup(01h)
+        db 2 dup(09h), 31 dup(00h), 5 dup(09h), 5 dup(01h), 4 dup(09h), 40 dup(00h), 10 dup(01h)
+        db 5 dup(09h), 38 dup(00h)
+        db 22 dup(00h), 2 dup(09h), 4 dup(01h), 09h, 22 dup(00h), 9 dup(01h), 2 dup(09h)
+        db 21 dup(00h), 2 dup(09h), 9 dup(01h), 3 dup(09h), 31 dup(00h), 09h, 4 dup(01h)
+        db 67 dup(00h), 6 dup(09h), 5 dup(01h), 32 dup(00h), 4 dup(09h), 12 dup(01h), 3 dup(09h)
+        db 29 dup(00h), 4 dup(09h), 9 dup(01h), 3 dup(09h), 40 dup(00h), 13 dup(01h), 2 dup(09h)
+        db 38 dup(00h)
+        db 22 dup(00h), 2 dup(09h), 5 dup(01h), 22 dup(00h), 9 dup(01h), 2 dup(09h), 21 dup(00h)
+        db 09h, 7 dup(01h), 7 dup(09h), 27 dup(00h), 8 dup(01h), 09h, 35 dup(00h), 4 dup(09h)
+        db 26 dup(00h), 5 dup(09h), 7 dup(01h), 31 dup(00h), 3 dup(09h), 11 dup(01h), 2 dup(09h)
+        db 2 dup(01h), 3 dup(09h), 28 dup(00h), 09h, 12 dup(01h), 2 dup(09h), 39 dup(00h), 09h
+        db 8 dup(01h), 4 dup(09h), 2 dup(01h), 3 dup(09h), 37 dup(00h)
+        db 22 dup(00h), 7 dup(01h), 09h, 21 dup(00h), 09h, 8 dup(01h), 2 dup(09h), 19 dup(00h)
+        db 3 dup(09h), 7 dup(01h), 7 dup(09h), 21 dup(00h), 2 dup(09h), 9 dup(01h), 3 dup(09h)
+        db 2 dup(01h), 28 dup(00h), 7 dup(09h), 2 dup(01h), 2 dup(09h), 22 dup(00h), 5 dup(09h)
+        db 5 dup(01h), 3 dup(09h), 3 dup(01h), 27 dup(00h), 4 dup(09h), 10 dup(01h), 6 dup(09h)
+        db 3 dup(01h), 3 dup(09h), 26 dup(00h), 9 dup(01h), 2 dup(09h), 4 dup(01h), 35 dup(00h)
+        db 10 dup(01h), 9 dup(09h), 2 dup(01h), 4 dup(09h), 34 dup(00h)
+        db 22 dup(00h), 7 dup(01h), 09h, 20 dup(00h), 09h, 8 dup(01h), 3 dup(09h), 19 dup(00h)
+        db 2 dup(09h), 6 dup(01h), 9 dup(09h), 19 dup(00h), 09h, 12 dup(01h), 09h, 4 dup(01h)
+        db 27 dup(00h), 4 dup(09h), 6 dup(01h), 2 dup(09h), 20 dup(00h), 6 dup(09h), 4 dup(01h)
+        db 6 dup(09h), 2 dup(01h), 09h, 26 dup(00h), 3 dup(09h), 7 dup(01h), 11 dup(09h), 2 dup(01h)
+        db 4 dup(09h), 25 dup(00h), 09h, 5 dup(01h), 7 dup(09h), 2 dup(01h), 34 dup(00h)
+        db 12 dup(01h), 8 dup(09h), 2 dup(01h), 4 dup(09h), 34 dup(00h)
+        db 21 dup(00h), 9 dup(01h), 17 dup(00h), 3 dup(09h), 9 dup(01h), 4 dup(09h), 18 dup(00h)
+        db 09h, 6 dup(01h), 10 dup(09h), 15 dup(00h), 15 dup(01h), 3 dup(09h), 4 dup(01h)
+        db 2 dup(09h), 22 dup(00h), 3 dup(09h), 9 dup(01h), 3 dup(09h), 17 dup(00h), 5 dup(09h)
+        db 8 dup(01h), 7 dup(09h), 3 dup(01h), 24 dup(00h), 4 dup(09h), 7 dup(01h), 11 dup(09h)
+        db 2 dup(01h), 4 dup(09h), 25 dup(00h), 09h, 8 dup(01h), 4 dup(09h), 2 dup(01h), 09h
+        db 33 dup(00h), 11 dup(01h), 9 dup(09h), 2 dup(01h), 4 dup(09h), 34 dup(00h)
+        db 21 dup(00h), 5 dup(01h), 2 dup(09h), 2 dup(01h), 16 dup(00h), 09h, 6 dup(01h), 3 dup(09h)
+        db 3 dup(01h), 4 dup(09h), 18 dup(00h), 7 dup(01h), 10 dup(09h), 12 dup(00h), 16 dup(01h)
+        db 5 dup(09h), 4 dup(01h), 2 dup(09h), 21 dup(00h), 3 dup(09h), 8 dup(01h), 5 dup(09h)
+        db 16 dup(00h), 3 dup(09h), 9 dup(01h), 10 dup(09h), 5 dup(01h), 19 dup(00h), 5 dup(09h)
+        db 7 dup(01h), 12 dup(09h), 2 dup(01h), 5 dup(09h), 24 dup(00h), 09h, 4 dup(01h), 09h
+        db 2 dup(01h), 5 dup(09h), 2 dup(01h), 2 dup(09h), 32 dup(00h), 9 dup(01h), 11 dup(09h)
+        db 5 dup(01h), 2 dup(09h), 33 dup(00h)
+        db 21 dup(00h), 6 dup(01h), 09h, 2 dup(01h), 15 dup(00h), 09h, 8 dup(01h), 2 dup(09h)
+        db 2 dup(01h), 5 dup(09h), 18 dup(00h), 7 dup(01h), 10 dup(09h), 11 dup(00h), 16 dup(01h)
+        db 6 dup(09h), 4 dup(01h), 2 dup(09h), 21 dup(00h), 3 dup(09h), 8 dup(01h), 5 dup(09h)
+        db 15 dup(00h), 3 dup(09h), 9 dup(01h), 13 dup(09h), 2 dup(01h), 2 dup(09h), 17 dup(00h)
+        db 5 dup(09h), 6 dup(01h), 14 dup(09h), 2 dup(01h), 6 dup(09h), 23 dup(00h), 09h, 6 dup(01h)
+        db 6 dup(09h), 2 dup(01h), 2 dup(09h), 32 dup(00h), 9 dup(01h), 12 dup(09h), 4 dup(01h)
+        db 5 dup(09h), 30 dup(00h)
+        db 20 dup(00h), 09h, 9 dup(01h), 15 dup(00h), 11 dup(01h), 7 dup(09h), 18 dup(00h)
+        db 6 dup(01h), 11 dup(09h), 10 dup(00h), 15 dup(01h), 8 dup(09h), 7 dup(01h), 19 dup(00h)
+        db 4 dup(09h), 6 dup(01h), 7 dup(09h), 13 dup(00h), 2 dup(09h), 11 dup(01h), 16 dup(09h)
+        db 2 dup(01h), 18 dup(09h), 8 dup(01h), 17 dup(09h), 3 dup(01h), 6 dup(09h), 21 dup(00h)
+        db 09h, 4 dup(01h), 8 dup(09h), 3 dup(01h), 09h, 29 dup(00h), 11 dup(01h), 15 dup(09h)
+        db 4 dup(01h), 6 dup(09h), 27 dup(00h)
+        db 19 dup(00h), 2 dup(09h), 8 dup(01h), 09h, 15 dup(00h), 09h, 3 dup(01h), 3 dup(09h)
+        db 2 dup(01h), 9 dup(09h), 18 dup(00h), 09h, 4 dup(01h), 14 dup(09h), 8 dup(00h)
+        db 10 dup(01h), 14 dup(09h), 6 dup(01h), 18 dup(00h), 2 dup(09h), 8 dup(01h), 7 dup(09h)
+        db 13 dup(00h), 2 dup(09h), 8 dup(01h), 38 dup(09h), 9 dup(01h), 20 dup(09h), 3 dup(01h)
+        db 5 dup(09h), 20 dup(00h), 09h, 3 dup(01h), 10 dup(09h), 2 dup(01h), 09h, 27 dup(00h)
+        db 5 dup(01h), 09h, 7 dup(01h), 16 dup(09h), 4 dup(01h), 7 dup(09h), 25 dup(00h)
+        db 18 dup(00h), 2 dup(09h), 9 dup(01h), 09h, 12 dup(00h), 2 dup(09h), 4 dup(01h), 4 dup(09h)
+        db 2 dup(01h), 9 dup(09h), 18 dup(00h), 09h, 5 dup(01h), 13 dup(09h), 7 dup(00h), 9 dup(01h)
+        db 17 dup(09h), 5 dup(01h), 17 dup(00h), 3 dup(09h), 7 dup(01h), 7 dup(09h), 13 dup(00h)
+        db 09h, 9 dup(01h), 35 dup(09h), 10 dup(01h), 25 dup(09h), 3 dup(01h), 5 dup(09h)
+        db 16 dup(00h), 09h, 8 dup(01h), 7 dup(09h), 2 dup(01h), 09h, 27 dup(00h), 13 dup(01h)
+        db 16 dup(09h), 10 dup(01h), 3 dup(09h), 23 dup(00h)
+        db 18 dup(00h), 09h, 5 dup(01h), 4 dup(09h), 2 dup(01h), 2 dup(09h), 7 dup(00h), 09h
+        db 5 dup(01h), 5 dup(09h), 4 dup(01h), 9 dup(09h), 16 dup(00h), 7 dup(01h), 14 dup(09h)
+        db 5 dup(00h), 7 dup(01h), 21 dup(09h), 2 dup(01h), 09h, 2 dup(01h), 17 dup(00h), 3 dup(09h)
+        db 4 dup(01h), 09h, 2 dup(01h), 6 dup(09h), 12 dup(00h), 8 dup(01h), 39 dup(09h), 6 dup(01h)
+        db 30 dup(09h), 4 dup(01h), 3 dup(09h), 14 dup(00h), 3 dup(09h), 4 dup(01h), 3 dup(09h)
+        db 3 dup(01h), 5 dup(09h), 3 dup(01h), 2 dup(09h), 25 dup(00h), 12 dup(01h), 21 dup(09h)
+        db 2 dup(01h), 2 dup(09h), 3 dup(01h), 4 dup(09h), 21 dup(00h)
+        db 17 dup(00h), 2 dup(09h), 5 dup(01h), 4 dup(09h), 4 dup(01h), 8 dup(09h), 4 dup(01h)
+        db 6 dup(09h), 2 dup(01h), 10 dup(09h), 17 dup(00h), 7 dup(01h), 14 dup(09h), 3 dup(00h)
+        db 9 dup(01h), 21 dup(09h), 5 dup(01h), 09h, 16 dup(00h), 09h, 5 dup(01h), 2 dup(09h)
+        db 2 dup(01h), 6 dup(09h), 11 dup(00h), 9 dup(01h), 75 dup(09h), 4 dup(01h), 3 dup(09h)
+        db 14 dup(00h), 2 dup(09h), 9 dup(01h), 8 dup(09h), 3 dup(01h), 09h, 25 dup(00h)
+        db 10 dup(01h), 24 dup(09h), 7 dup(01h), 3 dup(09h), 21 dup(00h)
+        db 17 dup(00h), 09h, 5 dup(01h), 7 dup(09h), 2 dup(01h), 17 dup(09h), 3 dup(01h), 9 dup(09h)
+        db 18 dup(00h), 2 dup(09h), 5 dup(01h), 12 dup(09h), 12 dup(01h), 24 dup(09h), 5 dup(01h)
+        db 09h, 15 dup(00h), 09h, 4 dup(01h), 2 dup(09h), 4 dup(01h), 4 dup(09h), 10 dup(00h), 09h
+        db 9 dup(01h), 78 dup(09h), 4 dup(01h), 4 dup(09h), 10 dup(00h), 2 dup(09h), 8 dup(01h)
+        db 11 dup(09h), 3 dup(01h), 23 dup(00h), 09h, 10 dup(01h), 27 dup(09h), 2 dup(01h), 09h
+        db 8 dup(01h), 3 dup(09h), 15 dup(00h)
+        db 17 dup(00h), 09h, 5 dup(01h), 25 dup(09h), 2 dup(01h), 11 dup(09h), 17 dup(00h)
+        db 3 dup(09h), 4 dup(01h), 19 dup(09h), 3 dup(01h), 29 dup(09h), 3 dup(01h), 09h
+        db 15 dup(00h), 09h, 3 dup(01h), 4 dup(09h), 2 dup(01h), 5 dup(09h), 10 dup(00h), 09h
+        db 7 dup(01h), 82 dup(09h), 2 dup(01h), 5 dup(09h), 8 dup(00h), 3 dup(09h), 3 dup(01h)
+        db 3 dup(09h), 2 dup(01h), 13 dup(09h), 2 dup(01h), 4 dup(09h), 15 dup(00h), 13 dup(01h)
+        db 29 dup(09h), 2 dup(01h), 6 dup(09h), 3 dup(01h), 2 dup(09h), 15 dup(00h)
+        db 17 dup(00h), 09h, 4 dup(01h), 26 dup(09h), 2 dup(01h), 11 dup(09h), 17 dup(00h)
+        db 3 dup(09h), 7 dup(01h), 48 dup(09h), 3 dup(01h), 2 dup(09h), 14 dup(00h), 09h
+        db 10 dup(01h), 4 dup(09h), 17 dup(01h), 33 dup(09h), 4 dup(01h), 47 dup(09h), 3 dup(01h)
+        db 4 dup(09h), 7 dup(00h), 09h, 6 dup(01h), 09h, 3 dup(01h), 13 dup(09h), 2 dup(01h)
+        db 4 dup(09h), 15 dup(00h), 13 dup(01h), 29 dup(09h), 3 dup(01h), 6 dup(09h), 5 dup(01h)
+        db 14 dup(00h)
+        db 17 dup(00h), 09h, 5 dup(01h), 25 dup(09h), 2 dup(01h), 13 dup(09h), 14 dup(00h)
+        db 4 dup(09h), 3 dup(01h), 52 dup(09h), 3 dup(01h), 2 dup(09h), 14 dup(00h), 09h, 4 dup(01h)
+        db 2 dup(09h), 2 dup(01h), 6 dup(09h), 9 dup(01h), 41 dup(09h), 4 dup(01h), 48 dup(09h)
+        db 2 dup(01h), 4 dup(09h), 6 dup(00h), 2 dup(09h), 5 dup(01h), 09h, 2 dup(01h), 15 dup(09h)
+        db 2 dup(01h), 12 dup(09h), 7 dup(00h), 12 dup(01h), 31 dup(09h), 3 dup(01h), 8 dup(09h)
+        db 2 dup(01h), 3 dup(09h), 11 dup(00h)
+        db 15 dup(00h), 3 dup(09h), 5 dup(01h), 25 dup(09h), 2 dup(01h), 15 dup(09h), 12 dup(00h)
+        db 09h, 7 dup(01h), 52 dup(09h), 3 dup(01h), 09h, 14 dup(00h), 09h, 4 dup(01h), 2 dup(09h)
+        db 3 dup(01h), 4 dup(09h), 10 dup(01h), 39 dup(09h), 6 dup(01h), 48 dup(09h), 4 dup(01h)
+        db 3 dup(09h), 5 dup(00h), 2 dup(09h), 4 dup(01h), 09h, 3 dup(01h), 16 dup(09h), 5 dup(01h)
+        db 9 dup(09h), 6 dup(00h), 12 dup(01h), 42 dup(09h), 3 dup(01h), 2 dup(09h), 11 dup(00h)
+        db 14 dup(00h), 4 dup(09h), 4 dup(01h), 24 dup(09h), 2 dup(01h), 21 dup(09h), 8 dup(00h)
+        db 6 dup(01h), 54 dup(09h), 3 dup(01h), 09h, 13 dup(00h), 09h, 9 dup(01h), 5 dup(09h)
+        db 4 dup(01h), 45 dup(09h), 4 dup(01h), 52 dup(09h), 2 dup(01h), 5 dup(09h), 2 dup(00h)
+        db 2 dup(09h), 3 dup(01h), 3 dup(09h), 3 dup(01h), 20 dup(09h), 2 dup(01h), 14 dup(09h)
+        db 2 dup(01h), 09h, 3 dup(01h), 49 dup(09h), 3 dup(01h), 09h, 11 dup(00h)
+        db 14 dup(00h), 3 dup(09h), 4 dup(01h), 24 dup(09h), 2 dup(01h), 23 dup(09h), 7 dup(00h)
+        db 09h, 5 dup(01h), 54 dup(09h), 3 dup(01h), 2 dup(09h), 12 dup(00h), 09h, 4 dup(01h), 09h
+        db 3 dup(01h), 6 dup(09h), 3 dup(01h), 46 dup(09h), 4 dup(01h), 62 dup(09h), 4 dup(01h)
+        db 3 dup(09h), 2 dup(01h), 21 dup(09h), 2 dup(01h), 15 dup(09h), 3 dup(01h), 52 dup(09h)
+        db 3 dup(01h), 09h, 10 dup(00h)
+        db 13 dup(00h), 09h, 6 dup(01h), 23 dup(09h), 3 dup(01h), 24 dup(09h), 7 dup(00h)
+        db 2 dup(09h), 5 dup(01h), 52 dup(09h), 3 dup(01h), 3 dup(09h), 12 dup(00h), 7 dup(01h)
+        db 56 dup(09h), 4 dup(01h), 62 dup(09h), 3 dup(01h), 4 dup(09h), 2 dup(01h), 96 dup(09h)
+        db 3 dup(01h), 7 dup(09h), 2 dup(00h)
+        db 12 dup(00h), 2 dup(09h), 4 dup(01h), 24 dup(09h), 2 dup(01h), 27 dup(09h), 6 dup(00h)
+        db 7 dup(01h), 53 dup(09h), 2 dup(01h), 3 dup(09h), 9 dup(00h), 3 dup(09h), 4 dup(01h)
+        db 59 dup(09h), 3 dup(01h), 68 dup(09h), 3 dup(01h), 98 dup(09h), 2 dup(01h), 9 dup(09h)
+        db 11 dup(00h), 3 dup(09h), 2 dup(01h), 57 dup(09h), 3 dup(00h), 2 dup(09h), 5 dup(01h)
+        db 59 dup(09h), 8 dup(00h), 2 dup(09h), 5 dup(01h), 57 dup(09h), 5 dup(01h), 69 dup(09h)
+        db 01h, 111 dup(09h)
+        db 10 dup(00h), 63 dup(09h), 3 dup(00h), 09h, 5 dup(01h), 65 dup(09h), 7 dup(01h)
+        db 60 dup(09h), 4 dup(01h), 104 dup(09h), 4 dup(01h), 74 dup(09h)
+        db 9 dup(00h), 67 dup(09h), 4 dup(01h), 62 dup(09h), 7 dup(01h), 64 dup(09h), 2 dup(01h)
+        db 106 dup(09h), 5 dup(01h), 74 dup(09h)
+        db 7 dup(00h), 67 dup(09h), 6 dup(01h), 132 dup(09h), 4 dup(01h), 102 dup(09h), 8 dup(01h)
+        db 74 dup(09h)
+        db 6 dup(00h), 65 dup(09h), 8 dup(01h), 135 dup(09h), 2 dup(01h), 101 dup(09h), 10 dup(01h)
+        db 73 dup(09h)
+        db 4 dup(00h), 66 dup(09h), 9 dup(01h), 236 dup(09h), 7 dup(01h), 3 dup(09h), 2 dup(01h)
+        db 73 dup(09h)
+        db 3 dup(00h), 64 dup(09h), 11 dup(01h), 236 dup(09h), 6 dup(01h), 5 dup(09h), 3 dup(01h)
+        db 72 dup(09h)
+        db 65 dup(09h), 10 dup(01h), 238 dup(09h), 4 dup(01h), 11 dup(09h), 2 dup(01h), 70 dup(09h)
+        db 309 dup(09h), 8 dup(01h), 12 dup(09h), 4 dup(01h), 67 dup(09h)
+        db 309 dup(09h), 5 dup(01h), 17 dup(09h), 4 dup(01h), 65 dup(09h)
+        db 307 dup(09h), 6 dup(01h), 20 dup(09h), 2 dup(01h), 65 dup(09h)
+        db 305 dup(09h), 6 dup(01h), 22 dup(09h), 6 dup(01h), 61 dup(09h)
+        db 305 dup(09h), 5 dup(01h), 90 dup(09h)
+        db 304 dup(09h), 6 dup(01h), 90 dup(09h)
+        db 302 dup(09h), 5 dup(01h), 93 dup(09h)
+        db 400 dup(09h)
+        db 400 dup(09h)
+        db 400 dup(09h)
+        db 400 dup(09h)
+        db 400 dup(09h)
+        db 400 dup(09h)
+        db 400 dup(09h)
+        db 400 dup(09h)
+        db 400 dup(09h)
+
+cenario_terreno db 400 dup(00h)
+        db 400 dup(00h)
+        db 400 dup(00h)
+        db 400 dup(00h)
+        db 400 dup(00h)
+        db 400 dup(00h)
+        db 400 dup(00h)
+        db 335 dup(00h), 4 dup(02h), 61 dup(00h)
+        db 333 dup(00h), 7 dup(02h), 2 dup(0Ah), 58 dup(00h)
+        db 333 dup(00h), 8 dup(02h), 2 dup(0Ah), 57 dup(00h)
+        db 89 dup(00h), 3 dup(0Ah), 117 dup(00h), 3 dup(02h), 2 dup(0Ah), 117 dup(00h), 11 dup(02h)
+        db 4 dup(0Ah), 54 dup(00h)
+        db 86 dup(00h), 2 dup(0Ah), 4 dup(02h), 0Ah, 114 dup(00h), 6 dup(02h), 0Ah, 115 dup(00h)
+        db 7 dup(02h), 5 dup(0Ah), 3 dup(02h), 3 dup(0Ah), 53 dup(00h)
+        db 83 dup(00h), 0Ah, 10 dup(02h), 0Ah, 110 dup(00h), 6 dup(02h), 2 dup(0Ah), 2 dup(02h)
+        db 2 dup(0Ah), 19 dup(00h), 7 dup(02h), 0Ah, 61 dup(00h), 3 dup(02h), 18 dup(00h)
+        db 10 dup(02h), 7 dup(0Ah), 2 dup(02h), 5 dup(0Ah), 50 dup(00h)
+        db 79 dup(00h), 4 dup(0Ah), 7 dup(02h), 2 dup(0Ah), 3 dup(02h), 5 dup(0Ah), 103 dup(00h)
+        db 2 dup(0Ah), 5 dup(02h), 5 dup(0Ah), 2 dup(02h), 3 dup(0Ah), 14 dup(00h), 11 dup(02h)
+        db 2 dup(0Ah), 56 dup(00h), 2 dup(0Ah), 3 dup(02h), 0Ah, 02h, 15 dup(00h), 9 dup(02h)
+        db 20 dup(0Ah), 46 dup(00h)
+        db 78 dup(00h), 2 dup(0Ah), 8 dup(02h), 6 dup(0Ah), 3 dup(02h), 4 dup(0Ah), 101 dup(00h)
+        db 0Ah, 5 dup(02h), 13 dup(0Ah), 10 dup(00h), 9 dup(02h), 3 dup(0Ah), 4 dup(02h), 2 dup(0Ah)
+        db 54 dup(00h), 7 dup(02h), 0Ah, 13 dup(00h), 9 dup(02h), 23 dup(0Ah), 44 dup(00h)
+        db 75 dup(00h), 10 dup(02h), 12 dup(0Ah), 3 dup(02h), 5 dup(0Ah), 94 dup(00h), 2 dup(0Ah)
+        db 6 dup(02h), 19 dup(0Ah), 3 dup(00h), 10 dup(02h), 7 dup(0Ah), 2 dup(02h), 3 dup(0Ah)
+        db 50 dup(00h), 2 dup(0Ah), 8 dup(02h), 2 dup(0Ah), 10 dup(00h), 9 dup(02h), 26 dup(0Ah)
+        db 42 dup(00h)
+        db 73 dup(00h), 0Ah, 10 dup(02h), 22 dup(0Ah), 92 dup(00h), 2 dup(0Ah), 6 dup(02h)
+        db 21 dup(0Ah), 00h, 0Ah, 8 dup(02h), 16 dup(0Ah), 47 dup(00h), 12 dup(02h), 2 dup(0Ah)
+        db 8 dup(00h), 9 dup(02h), 28 dup(0Ah), 41 dup(00h)
+        db 70 dup(00h), 2 dup(0Ah), 10 dup(02h), 27 dup(0Ah), 87 dup(00h), 2 dup(0Ah), 6 dup(02h)
+        db 23 dup(0Ah), 7 dup(02h), 23 dup(0Ah), 41 dup(00h), 18 dup(02h), 0Ah, 00h, 11 dup(02h)
+        db 33 dup(0Ah), 38 dup(00h)
+        db 68 dup(00h), 2 dup(0Ah), 10 dup(02h), 33 dup(0Ah), 80 dup(00h), 2 dup(0Ah), 5 dup(02h)
+        db 25 dup(0Ah), 5 dup(02h), 30 dup(0Ah), 37 dup(00h), 20 dup(02h), 0Ah, 10 dup(02h)
+        db 36 dup(0Ah), 36 dup(00h)
+        db 67 dup(00h), 0Ah, 10 dup(02h), 37 dup(0Ah), 76 dup(00h), 2 dup(0Ah), 5 dup(02h)
+        db 26 dup(0Ah), 5 dup(02h), 32 dup(0Ah), 35 dup(00h), 29 dup(02h), 40 dup(0Ah), 35 dup(00h)
+        db 63 dup(00h), 12 dup(02h), 43 dup(0Ah), 71 dup(00h), 6 dup(02h), 27 dup(0Ah), 6 dup(02h)
+        db 38 dup(0Ah), 28 dup(00h), 31 dup(02h), 44 dup(0Ah), 31 dup(00h)
+        db 61 dup(00h), 11 dup(02h), 49 dup(0Ah), 66 dup(00h), 5 dup(02h), 28 dup(0Ah), 7 dup(02h)
+        db 41 dup(0Ah), 25 dup(00h), 30 dup(02h), 47 dup(0Ah), 30 dup(00h)
+        db 58 dup(00h), 15 dup(02h), 51 dup(0Ah), 61 dup(00h), 6 dup(02h), 28 dup(0Ah), 6 dup(02h)
+        db 48 dup(0Ah), 18 dup(00h), 20 dup(02h), 3 dup(0Ah), 8 dup(02h), 50 dup(0Ah), 28 dup(00h)
+        db 54 dup(00h), 2 dup(0Ah), 15 dup(02h), 58 dup(0Ah), 52 dup(00h), 2 dup(0Ah), 6 dup(02h)
+        db 29 dup(0Ah), 6 dup(02h), 53 dup(0Ah), 12 dup(00h), 16 dup(02h), 8 dup(0Ah), 8 dup(02h)
+        db 56 dup(0Ah), 23 dup(00h)
+        db 54 dup(00h), 14 dup(02h), 62 dup(0Ah), 50 dup(00h), 2 dup(0Ah), 5 dup(02h), 29 dup(0Ah)
+        db 6 dup(02h), 56 dup(0Ah), 9 dup(00h), 15 dup(02h), 10 dup(0Ah), 8 dup(02h), 58 dup(0Ah)
+        db 22 dup(00h)
+        db 52 dup(00h), 14 dup(02h), 67 dup(0Ah), 45 dup(00h), 0Ah, 7 dup(02h), 27 dup(0Ah)
+        db 8 dup(02h), 62 dup(0Ah), 3 dup(00h), 2 dup(0Ah), 14 dup(02h), 8 dup(0Ah), 10 dup(02h)
+        db 56 dup(0Ah), 3 dup(02h), 21 dup(00h)
+        db 50 dup(00h), 0Ah, 10 dup(02h), 73 dup(0Ah), 02h, 42 dup(00h), 0Ah, 5 dup(02h)
+        db 28 dup(0Ah), 8 dup(02h), 68 dup(0Ah), 12 dup(02h), 10 dup(0Ah), 9 dup(02h), 59 dup(0Ah)
+        db 3 dup(02h), 00h, 0Ah, 18 dup(00h)
+        db 46 dup(00h), 11 dup(02h), 76 dup(0Ah), 3 dup(02h), 3 dup(0Ah), 35 dup(00h), 7 dup(02h)
+        db 29 dup(0Ah), 6 dup(02h), 69 dup(0Ah), 12 dup(02h), 11 dup(0Ah), 9 dup(02h), 61 dup(0Ah)
+        db 4 dup(02h), 3 dup(0Ah), 15 dup(00h)
+        db 43 dup(00h), 0Ah, 8 dup(02h), 83 dup(0Ah), 3 dup(02h), 3 dup(0Ah), 31 dup(00h), 0Ah
+        db 7 dup(02h), 29 dup(0Ah), 7 dup(02h), 68 dup(0Ah), 11 dup(02h), 12 dup(0Ah), 9 dup(02h)
+        db 62 dup(0Ah), 5 dup(02h), 5 dup(0Ah), 12 dup(00h)
+        db 41 dup(00h), 0Ah, 6 dup(02h), 89 dup(0Ah), 3 dup(02h), 3 dup(0Ah), 28 dup(00h), 0Ah
+        db 4 dup(02h), 30 dup(0Ah), 8 dup(02h), 67 dup(0Ah), 12 dup(02h), 12 dup(0Ah), 9 dup(02h)
+        db 66 dup(0Ah), 6 dup(02h), 4 dup(0Ah), 10 dup(00h)
+        db 37 dup(00h), 9 dup(02h), 8 dup(0Ah), 3 dup(02h), 81 dup(0Ah), 3 dup(02h), 5 dup(0Ah)
+        db 23 dup(00h), 7 dup(02h), 28 dup(0Ah), 9 dup(02h), 66 dup(0Ah), 12 dup(02h), 13 dup(0Ah)
+        db 9 dup(02h), 70 dup(0Ah), 5 dup(02h), 3 dup(0Ah), 9 dup(00h)
+        db 34 dup(00h), 10 dup(02h), 8 dup(0Ah), 7 dup(02h), 82 dup(0Ah), 2 dup(02h), 7 dup(0Ah)
+        db 15 dup(00h), 3 dup(0Ah), 7 dup(02h), 27 dup(0Ah), 9 dup(02h), 66 dup(0Ah), 12 dup(02h)
+        db 14 dup(0Ah), 9 dup(02h), 74 dup(0Ah), 4 dup(02h), 4 dup(0Ah), 6 dup(00h)
+        db 31 dup(00h), 3 dup(0Ah), 7 dup(02h), 4 dup(0Ah), 12 dup(02h), 97 dup(0Ah), 10 dup(00h)
+        db 9 dup(02h), 28 dup(0Ah), 7 dup(02h), 68 dup(0Ah), 13 dup(02h), 12 dup(0Ah), 7 dup(02h)
+        db 88 dup(0Ah), 4 dup(00h)
+        db 29 dup(00h), 5 dup(0Ah), 3 dup(02h), 7 dup(0Ah), 9 dup(02h), 103 dup(0Ah), 7 dup(00h)
+        db 6 dup(02h), 32 dup(0Ah), 5 dup(02h), 69 dup(0Ah), 12 dup(02h), 12 dup(0Ah), 7 dup(02h)
+        db 92 dup(0Ah), 2 dup(00h)
+        db 26 dup(00h), 15 dup(0Ah), 10 dup(02h), 106 dup(0Ah), 5 dup(00h), 5 dup(02h), 31 dup(0Ah)
+        db 6 dup(02h), 68 dup(0Ah), 12 dup(02h), 14 dup(0Ah), 6 dup(02h), 94 dup(0Ah), 2 dup(00h)
+        db 22 dup(00h), 18 dup(0Ah), 7 dup(02h), 114 dup(0Ah), 5 dup(02h), 29 dup(0Ah), 7 dup(02h)
+        db 70 dup(0Ah), 10 dup(02h), 13 dup(0Ah), 7 dup(02h), 98 dup(0Ah)
+        db 19 dup(00h), 20 dup(0Ah), 3 dup(02h), 118 dup(0Ah), 4 dup(02h), 30 dup(0Ah), 3 dup(02h)
+        db 0Ah, 02h, 72 dup(0Ah), 6 dup(02h), 2 dup(0Ah), 02h, 13 dup(0Ah), 5 dup(02h), 102 dup(0Ah)
+        db 17 dup(00h), 22 dup(0Ah), 02h, 119 dup(0Ah), 4 dup(02h), 107 dup(0Ah), 5 dup(02h)
+        db 16 dup(0Ah), 3 dup(02h), 106 dup(0Ah)
+        db 13 dup(00h), 255 dup(0Ah), 5 dup(02h), 127 dup(0Ah)
+        db 11 dup(00h), 255 dup(0Ah), 4 dup(02h), 130 dup(0Ah)
+        db 7 dup(00h), 257 dup(0Ah), 6 dup(02h), 130 dup(0Ah)
+        db 4 dup(00h), 259 dup(0Ah), 2 dup(02h), 135 dup(0Ah)
+        db 3 dup(00h), 259 dup(0Ah), 2 dup(02h), 136 dup(0Ah)
+        db 400 dup(0Ah)
+        db 400 dup(0Ah)
+        db 400 dup(0Ah)
+        db 400 dup(0Ah)
+        db 400 dup(0Ah)
+
+.code
+
+inicio:
+    mov ax, @data
+    mov ds, ax
+    call MenuPrincipal
+    call ModoTexto
+    mov ax, 4C00h
+    int 21h
+
+; ------------------------------------------------------------
+; Funcao: ativa modo de video 13h.
+; Entrada: nenhuma.
+; Saida: ES aponta para A000h.
+; ------------------------------------------------------------
+ModoVideo PROC
+    mov ax, 0013h
+    int 10h
+    mov ax, SEG_VIDEO
+    mov es, ax
+    ret
+ModoVideo ENDP
+
+; ------------------------------------------------------------
+; Funcao: retorna ao modo texto 03h.
+; Entrada: nenhuma.
+; Saida: tela volta ao texto.
+; ------------------------------------------------------------
+ModoTexto PROC
+    mov ax, 0003h
+    int 10h
+    ret
+ModoTexto ENDP
+
+; ------------------------------------------------------------
+; Funcao: limpa toda a tela grafica com preto.
+; Entrada: ES deve apontar para A000h.
+; Saida: memoria de video preenchida com 00h.
+; ------------------------------------------------------------
+LimpaTela PROC
+    push ax
+    push cx
+    push di
+    mov ax, SEG_VIDEO
+    mov es, ax
+    xor di, di
+    xor ax, ax
+    mov cx, 32000
+    rep stosw
+    pop di
+    pop cx
+    pop ax
+    ret
+LimpaTela ENDP
+
+; ------------------------------------------------------------
+; Funcao: calcula offset de video.
+; Entrada: AX = y, BX = x.
+; Saida: DI = y * 320 + x.
+; ------------------------------------------------------------
+CalculaOffset PROC
+    push ax
+    push bx
+    push dx
+    mov dx, ax
+    shl ax, 6
+    shl dx, 8
+    add ax, dx
+    add ax, bx
+    mov di, ax
+    pop dx
+    pop bx
+    pop ax
+    ret
+CalculaOffset ENDP
+
+; ------------------------------------------------------------
+; Funcao: desenha retangulo preenchido.
+; Entrada: rect_x, rect_y, rect_w, rect_h, rect_cor.
+; Saida: pixels escritos na tela.
+; ------------------------------------------------------------
+DesenhaRet PROC
+    push ax
+    push bx
+    push cx
+    push dx
+    push di
+
+    mov ax, SEG_VIDEO
+    mov es, ax
+
+    mov ax, rect_y
+    mov draw_y, ax
+    mov dx, rect_h
+DR_Linha:
+    cmp dx, 0
+    je DR_Fim
+    mov ax, draw_y
+    mov bx, rect_x
+    call CalculaOffset
+    mov cx, rect_w
+    mov al, rect_cor
+    rep stosb
+    inc draw_y
+    dec dx
+    jmp DR_Linha
+DR_Fim:
+    pop di
+    pop dx
+    pop cx
+    pop bx
+    pop ax
+    ret
+DesenhaRet ENDP
+
+; ------------------------------------------------------------
+; Funcao: desenha sprite com transparencia.
+; Entrada: sprite_ptr, sprite_w, sprite_h, sprite_x, sprite_y.
+; Saida: pixels diferentes de 00h sao copiados para a tela.
+; ------------------------------------------------------------
+DesenhaSprite PROC
+    push ax
+    push bx
+    push cx
+    push dx
+    push si
+    push di
+
+    mov ax, SEG_VIDEO
+    mov es, ax
+
+    mov ax, sprite_y
+    mov draw_y, ax
+    mov si, sprite_ptr
+    mov dx, sprite_h
+DS_Linha:
+    cmp dx, 0
+    je DS_Fim
+    mov ax, draw_y
+    mov bx, sprite_x
+    call CalculaOffset
+    mov cx, sprite_w
+DS_Coluna:
+    lodsb
+    cmp al, 0
+    je DS_Transp
+    mov es:[di], al
+DS_Transp:
+    inc di
+    loop DS_Coluna
+    inc draw_y
+    dec dx
+    jmp DS_Linha
+DS_Fim:
+    pop di
+    pop si
+    pop dx
+    pop cx
+    pop bx
+    pop ax
+    ret
+DesenhaSprite ENDP
+
+; ------------------------------------------------------------
+; Funcao: escreve texto em modo grafico usando BIOS.
+; O caractere 13 inicia uma nova linha na mesma coluna.
+; Entrada: texto_ptr, texto_linha, texto_col, texto_cor.
+; Saida: string terminada em 0 exibida na tela.
+; ------------------------------------------------------------
+EscreveTexto PROC
+    push ax
+    push bx
+    push cx
+    push dx
+    push si
+    push bp
+    push es
+
+    mov si, texto_ptr
+ET_ProximaLinha:
+    mov bp, si
+    xor cx, cx
+ET_Conta:
+    mov al, [si]
+    cmp al, 0
+    je ET_Imprime
+    cmp al, 13
+    je ET_Imprime
+    inc si
+    inc cx
+    jmp ET_Conta
+
+ET_Imprime:
+    cmp cx, 0
+    je ET_AposLinha
+    mov ax, ds
+    mov es, ax
+    push si
+    mov ax, 1300h
+    mov bh, 0
+    mov bl, texto_cor
+    mov dh, texto_linha
+    mov dl, texto_col
+    int 10h
+    pop si
+ET_AposLinha:
+    mov al, [si]
+    cmp al, 0
+    je ET_Fim
+    inc si
+    cmp byte ptr [si], 10
+    jne ET_IncrementaLinha
+    inc si
+ET_IncrementaLinha:
+    inc texto_linha
+    jmp ET_ProximaLinha
+ET_Fim:
+    pop es
+    pop bp
+    pop si
+    pop dx
+    pop cx
+    pop bx
+    pop ax
+    ret
+EscreveTexto ENDP
+
+; ------------------------------------------------------------
+; Funcao: converte AX para texto decimal com 5 digitos.
+; Entrada: AX = numero.
+; Saida: num_buf preenchido.
+; ------------------------------------------------------------
+ConverteNumero PROC
+    push ax
+    push bx
+    push cx
+    push dx
+    push di
+    mov bx, 10
+    mov cx, 5
+    lea di, num_buf+4
+CN_Loop:
+    xor dx, dx
+    div bx
+    add dl, '0'
+    mov [di], dl
+    dec di
+    loop CN_Loop
+    pop di
+    pop dx
+    pop cx
+    pop bx
+    pop ax
+    ret
+ConverteNumero ENDP
+
+; ------------------------------------------------------------
+; Funcao: mostra uma string em uma posicao.
+; Entrada: SI=texto, DH=linha, DL=coluna, BL=cor.
+; Saida: texto exibido.
+; ------------------------------------------------------------
+PrintAt PROC
+    mov texto_ptr, si
+    mov texto_linha, dh
+    mov texto_col, dl
+    mov texto_cor, bl
+    call EscreveTexto
+    ret
+PrintAt ENDP
+
+; ------------------------------------------------------------
+; Funcao: esvazia o buffer do teclado.
+; Entrada: nenhuma.
+; Saida: remove teclas pendentes para evitar pulos de tela.
+; ------------------------------------------------------------
+LimpaTeclado PROC
+    push ax
+LT_Loop:
+    mov ah, 01h
+    int 16h
+    jz LT_Fim
+    mov ah, 00h
+    int 16h
+    jmp LT_Loop
+LT_Fim:
+    pop ax
+    ret
+LimpaTeclado ENDP
+
+; ------------------------------------------------------------
+; Funcao: desenha os sprites decorativos da tela inicial.
+; Entrada: nenhuma.
+; Saida: jipe e tres tipos de nave aparecem entre titulo e menu.
+; ------------------------------------------------------------
+DesenhaDecoracaoMenu PROC
+    ; Jipe no lado esquerdo, seguido pelas tres naves da referencia.
+    mov sprite_ptr, OFFSET jipe
+    mov sprite_w, JIPE_LARG
+    mov sprite_h, JIPE_ALT
+    mov sprite_x, 92
+    mov sprite_y, 84
+    call DesenhaSprite
+
+    mov sprite_ptr, OFFSET nave_01
+    mov sprite_w, NAVE_LARG
+    mov sprite_h, NAVE_ALT
+    mov sprite_x, 132
+    mov sprite_y, 82
+    call DesenhaSprite
+
+    mov sprite_ptr, OFFSET nave_02
+    mov sprite_x, 170
+    mov sprite_y, 82
+    call DesenhaSprite
+
+    mov sprite_ptr, OFFSET nave_03
+    mov sprite_x, 208
+    mov sprite_y, 82
+    call DesenhaSprite
+    ret
+DesenhaDecoracaoMenu ENDP
+
+; ------------------------------------------------------------
+; Funcao: tela inicial com menu Jogar/Sair.
+; Entrada: nenhuma.
+; Saida: inicia jogo ou finaliza programa.
+; ------------------------------------------------------------
+MenuPrincipal PROC
+    call ModoVideo
+MP_Redesenha:
+    call LimpaTela
+    lea si, titulo
+    mov dh, 2
+    mov dl, 5
+    mov bl, COR_VERDE_CLARO
+    call PrintAt
+    call DesenhaDecoracaoMenu
+
+    ; Cada opcao possui tres linhas; a cor indica a selecao atual.
+    lea si, jogar
+    mov dh, 13
+    mov dl, 0
+    mov bl, COR_BRANCO
+    cmp menu_opcao, 0
+    jne MP_JogarCor
+    mov bl, COR_VERM_CLARO
+MP_JogarCor:
+    call PrintAt
+
+    lea si, sair
+    mov dh, 17
+    mov dl, 0
+    mov bl, COR_BRANCO
+    cmp menu_opcao, 1
+    jne MP_SairCor
+    mov bl, COR_VERM_CLARO
+MP_SairCor:
+    call PrintAt
+
+    lea si, txt_ajuda
+    mov dh, 23
+    mov dl, 1
+    mov bl, COR_CINZA
+    call PrintAt
+
+MP_Tecla:
+    mov ah, 00h
+    int 16h
+    cmp al, 13
+    je MP_Enter
+    cmp al, 0
+    jne MP_Tecla
+    cmp ah, 48h
+    je MP_CimaBaixo
+    cmp ah, 50h
+    je MP_CimaBaixo
+    jmp MP_Tecla
+MP_CimaBaixo:
+    xor menu_opcao, 1
+    jmp MP_Redesenha
+MP_Enter:
+    cmp menu_opcao, 0
+    jne MP_Fim
+    call IniciaPartida
+    jmp MP_Redesenha
+MP_Fim:
+    ret
+MenuPrincipal ENDP
+
+; ------------------------------------------------------------
+; Funcao: reinicia variaveis e entra no loop da partida.
+; Entrada: nenhuma.
+; Saida: retorna ao menu apos Game Over ou Esc.
+; ------------------------------------------------------------
+IniciaPartida PROC
+    mov vidas, 3
+    mov score, 0
+    mov tempo, TEMPO_INICIAL
+    mov jipe_x, 10
+    mov jipe_y, JIPE_BASE_Y
+    mov jump_state, 0
+    mov jump_count, 0
+    mov buraco_x, BURACO_SPAWN_X
+    mov pedra_x, PEDRA_SPAWN_X
+    mov nave_x1, 330
+    mov nave_x2, 370
+    mov nave_x3, 420
+    mov nave_tipo, 0
+    mov cenario_desloc, 0
+    mov sair_jogo, 0
+
+LoopPartida:
+    call LeEntrada
+    cmp sair_jogo, 1
+    je FimPartida
+    call AtualizaJogo
+    call DesenhaJogo
+    call AguardaFrame
+    cmp vidas, 0
+    je LP_GameOver
+    cmp tempo, 0
+    jne LoopPartida
+LP_GameOver:
+    call TelaGameOver
+FimPartida:
+    ret
+IniciaPartida ENDP
+
+; ------------------------------------------------------------
+; Funcao: le teclado sem bloquear.
+; Entrada: nenhuma.
+; Saida: altera posicao do jipe, salto ou saida.
+; ------------------------------------------------------------
+LeEntrada PROC
+    push ax
+    mov ah, 01h
+    int 16h
+    jz LE_Fim
+    mov ah, 00h
+    int 16h
+    cmp al, 27
+    je LE_Esc
+    cmp al, 0
+    jne LE_Fim
+    cmp ah, 4Bh
+    je LE_Esq
+    cmp ah, 4Dh
+    je LE_Dir
+    cmp ah, 48h
+    je LE_Pulo
+    jmp LE_Fim
+LE_Esc:
+    mov sair_jogo, 1
+    jmp LE_Fim
+LE_Esq:
+    ; Evita que 2 - 4 vire FFFEh e apareca no lado oposto da tela.
+    cmp jipe_x, JIPE_VELOC
+    jae LE_EsqMove
+    mov jipe_x, JIPE_MIN_X
+    jmp LE_Fim
+LE_EsqMove:
+    sub jipe_x, JIPE_VELOC
+    jmp LE_Fim
+LE_Dir:
+    ; Calcula antes de gravar para nunca ultrapassar JIPE_MAX_X.
+    mov ax, jipe_x
+    add ax, JIPE_VELOC
+    cmp ax, JIPE_MAX_X
+    jbe LE_DirMove
+    mov jipe_x, JIPE_MAX_X
+    jmp LE_Fim
+LE_DirMove:
+    mov jipe_x, ax
+LE_Pulo:
+    cmp jump_state, 0
+    jne LE_Fim
+    mov jump_state, 1
+    mov jump_count, 0
+LE_Fim:
+    pop ax
+    ret
+LeEntrada ENDP
+
+; ------------------------------------------------------------
+; Funcao: atualiza salto, cenario, naves e colisoes.
+; Entrada: estado atual do jogo.
+; Saida: estado do proximo frame.
+; ------------------------------------------------------------
+AtualizaJogo PROC
+    call AtualizaSalto
+    call AtualizaObjetos
+    call VerificaColisoes
+    ret
+AtualizaJogo ENDP
+
+; ------------------------------------------------------------
+; Funcao: controla salto trapezoidal simples.
+; Entrada: jump_state e jump_count.
+; Saida: jipe_y atualizado.
+; ------------------------------------------------------------
+AtualizaSalto PROC
+    cmp jump_state, 0
+    je AS_Fim
+    cmp jump_state, 1
+    je AS_Sobe
+    cmp jump_state, 2
+    je AS_Topo
+    cmp jump_state, 3
+    je AS_Desce
+    jmp AS_Fim
+AS_Sobe:
+    sub jipe_y, 3
+    add jump_count, 3
+    cmp jump_count, JUMP_ALTURA
+    jb AS_Fim
+    mov jump_state, 2
+    mov jump_count, 0
+    jmp AS_Fim
+AS_Topo:
+    inc jump_count
+    cmp jump_count, JUMP_TOPO_FR
+    jb AS_Fim
+    mov jump_state, 3
+    mov jump_count, 0
+    jmp AS_Fim
+AS_Desce:
+    add jipe_y, 3
+    cmp jipe_y, JIPE_BASE_Y
+    jb AS_Fim
+    mov jipe_y, JIPE_BASE_Y
+    mov jump_state, 0
+    mov jump_count, 0
+AS_Fim:
+    ret
+AtualizaSalto ENDP
+
+; ------------------------------------------------------------
+; Funcao: move obstaculos e naves.
+; Entrada: posicoes atuais.
+; Saida: posicoes atualizadas e score por obstaculos superados.
+; ------------------------------------------------------------
+AtualizaObjetos PROC
+    ; O deslocamento percorre os 400 pixels e volta ao inicio sem salto.
+    add cenario_desloc, CENARIO_VELOC
+    cmp cenario_desloc, CENARIO_MAX_DESLOC
+    jbe AO_CenarioOk
+    mov cenario_desloc, 0
+AO_CenarioOk:
+    sub buraco_x, OBJ_VELOC
+    cmp buraco_x, OFFSCREEN_WORD
+    ja AO_ResetBuraco
+    jmp AO_BuracoOk
+AO_ResetBuraco:
+    mov buraco_x, BURACO_SPAWN_X
+    add score, 50
+AO_BuracoOk:
+    sub pedra_x, OBJ_VELOC
+    cmp pedra_x, OFFSCREEN_WORD
+    ja AO_ResetPedra
+    jmp AO_PedraOk
+AO_ResetPedra:
+    mov pedra_x, PEDRA_SPAWN_X
+    add score, 50
+AO_PedraOk:
+    dec nave_x1
+    dec nave_x2
+    dec nave_x3
+    cmp nave_x3, OFFSCREEN_WORD
+    jb AO_Fim
+    mov nave_x1, 330
+    mov nave_x2, 370
+    mov nave_x3, 420
+    inc nave_tipo
+    cmp nave_tipo, 3
+    jb AO_Fim
+    mov nave_tipo, 0
+AO_Fim:
+    inc frame_count
+    cmp frame_count, 18
+    jb AO_SemTempo
+    mov frame_count, 0
+    cmp tempo, 0
+    je AO_SemTempo
+    dec tempo
+AO_SemTempo:
+    ret
+AtualizaObjetos ENDP
+
+; ------------------------------------------------------------
+; Funcao: verifica colisao simples do jipe com buraco/rocha.
+; Entrada: posicoes dos objetos.
+; Saida: perde vida se houver colisao.
+; ------------------------------------------------------------
+VerificaColisoes PROC
+    cmp jump_state, 0
+    jne VC_Fim
+
+    mov ax, jipe_x
+    add ax, JIPE_LARG
+    cmp ax, buraco_x
+    jbe VC_Pedra
+    mov ax, buraco_x
+    add ax, BURACO_LARG
+    cmp ax, jipe_x
+    jbe VC_Pedra
+    call PerdeVida
+    jmp VC_Fim
+
+VC_Pedra:
+    mov ax, jipe_x
+    add ax, JIPE_LARG
+    cmp ax, pedra_x
+    jbe VC_Fim
+    mov ax, pedra_x
+    add ax, PEDRA_LARG
+    cmp ax, jipe_x
+    jbe VC_Fim
+    call PerdeVida
+VC_Fim:
+    ret
+VerificaColisoes ENDP
+
+; ------------------------------------------------------------
+; Funcao: subtrai vida e reposiciona elementos principais.
+; Entrada: vidas atual.
+; Saida: vidas decrementada e jipe reiniciado.
+; ------------------------------------------------------------
+PerdeVida PROC
+    cmp vidas, 0
+    je PV_Fim
+    dec vidas
+    mov jipe_x, 10
+    mov jipe_y, JIPE_BASE_Y
+    mov jump_state, 0
+    mov jump_count, 0
+    mov buraco_x, BURACO_SPAWN_X
+    mov pedra_x, PEDRA_SPAWN_X
+PV_Fim:
+    ret
+PerdeVida ENDP
+
+; ------------------------------------------------------------
+; Funcao: desenha frame completo do jogo.
+; Entrada: estado atual.
+; Saida: tela atualizada.
+; ------------------------------------------------------------
+DesenhaJogo PROC
+    call AguardaRetraco
+    call DesenhaCenario
+    call DesenhaStatus
+    call DesenhaNaves
+    call DesenhaObstaculos
+    call DesenhaJipe
+    ret
+DesenhaJogo ENDP
+
+; ------------------------------------------------------------
+; Funcao: aguarda o retraco vertical da VGA.
+; Entrada: nenhuma.
+; Saida: proximo desenho com menor chance de piscada/rasgo.
+; ------------------------------------------------------------
+AguardaRetraco PROC
+    push ax
+    push dx
+    ; A porta 03DAh informa o estado do retraco vertical no bit 3.
+    mov dx, 03DAh
+AR_SaiRetraco:
+    in al, dx
+    test al, 08h
+    jnz AR_SaiRetraco
+AR_EntraRetraco:
+    in al, dx
+    test al, 08h
+    jz AR_EntraRetraco
+    pop dx
+    pop ax
+    ret
+AguardaRetraco ENDP
+
+; ------------------------------------------------------------
+; Funcao: copia um trecho contiguo da faixa para a memoria de video.
+; Entrada: SI = origem, DI = destino e CX = quantidade de pixels.
+; Saida: SI e DI avancam; 00h so e transparente na camada de terreno.
+; ------------------------------------------------------------
+CopiaTrechoFaixa PROC
+    cmp faixa_transparente, 0
+    jne CTF_Transparente
+    rep movsb
+    ret
+CTF_Transparente:
+CTF_Pixel:
+    lodsb
+    cmp al, COR_PRETO
+    je CTF_PixelTransparente
+    mov es:[di], al
+CTF_PixelTransparente:
+    inc di
+    loop CTF_Pixel
+    ret
+CopiaTrechoFaixa ENDP
+
+; ------------------------------------------------------------
+; Funcao: copia uma faixa do bitmap do cenario para a tela.
+; Entrada: faixa_ptr, faixa_w, faixa_h, faixa_y e faixa_desloc.
+; Saida: uma janela de 320 pixels de largura e desenhada.
+; ------------------------------------------------------------
+DesenhaFaixaCenario PROC
+    push ax
+    push bx
+    push cx
+    push dx
+    push si
+    push di
+    push bp
+    push es
+
+    mov ax, SEG_VIDEO
+    mov es, ax
+    mov ax, faixa_y
+    mov draw_y, ax
+    ; BP aponta para o inicio da linha atual no bitmap de 400 pixels.
+    mov bp, faixa_ptr
+    mov dx, faixa_h
+DFC_Linha:
+    cmp dx, 0
+    je DFC_Fim
+    mov ax, draw_y
+    xor bx, bx
+    call CalculaOffset
+    ; Primeiro copia ate o fim do bitmap; o segundo trecho fecha o ciclo.
+    mov si, bp
+    add si, faixa_desloc
+    mov ax, faixa_w
+    sub ax, faixa_desloc
+    mov cx, TELA_LARG
+    cmp ax, cx
+    jae DFC_CopiaPrimeiro
+    mov cx, ax
+DFC_CopiaPrimeiro:
+    mov bx, TELA_LARG
+    sub bx, cx
+    call CopiaTrechoFaixa
+    cmp bx, 0
+    je DFC_ProximaLinha
+
+    ; O deslocamento passou do fim: completa a linha pelo inicio do bitmap.
+    mov si, bp
+    mov cx, bx
+    call CopiaTrechoFaixa
+DFC_ProximaLinha:
+    ; A proxima linha do bitmap comeca apos sua largura completa, nao apos 320.
+    mov ax, faixa_w
+    add bp, ax
+    inc draw_y
+    dec dx
+    jmp DFC_Linha
+DFC_Fim:
+    pop es
+    pop bp
+    pop di
+    pop si
+    pop dx
+    pop cx
+    pop bx
+    pop ax
+    ret
+DesenhaFaixaCenario ENDP
+
+; ------------------------------------------------------------
+; Funcao: desenha ceu, camadas convertidas e solo.
+; Entrada: cenario_desloc.
+; Saida: cenario completo na tela.
+; ------------------------------------------------------------
+DesenhaCenario PROC
+    ; Limpa o frame anterior antes de copiar as duas faixas do cenario.
+    mov rect_x, 0
+    mov rect_y, 0
+    mov rect_w, TELA_LARG
+    mov rect_h, TELA_ALT
+    mov rect_cor, COR_PRETO
+    call DesenhaRet
+
+    mov faixa_ptr, OFFSET cenario_montanhas
+    mov faixa_w, FUNDO_LARGURA
+    mov faixa_h, FUNDO_ALTURA
+    mov faixa_y, CENARIO_MONTANHAS_Y
+    mov ax, cenario_desloc
+    mov faixa_desloc, ax
+    mov faixa_transparente, 0
+    call DesenhaFaixaCenario
+
+    ; Completa o azul abaixo do bitmap das montanhas.
+    ; Assim, o 00h transparente do terreno revela o ceu de fundo azul.
+    mov rect_x, 0
+    mov rect_y, CENARIO_BASE_Y
+    mov rect_w, TELA_LARG
+    mov rect_h, CENARIO_BASE_ALT
+    mov rect_cor, COR_AZUL_CLARO
+    call DesenhaRet
+
+    mov faixa_ptr, OFFSET cenario_terreno
+    mov faixa_y, CENARIO_TERRENO_Y
+    mov faixa_transparente, 1
+    call DesenhaFaixaCenario
+
+    ; Faixa verde onde buracos e pedras se deslocam.
+    mov rect_x, 0
+    mov rect_y, SOLO_Y
+    mov rect_w, TELA_LARG
+    mov rect_h, 7
+    mov rect_cor, COR_VERDE
+    call DesenhaRet
+    ret
+DesenhaCenario ENDP
+
+; ------------------------------------------------------------
+; Funcao: desenha score, vidas e tempo.
+; Entrada: score, vidas e tempo.
+; Saida: barra de status exibida.
+; ------------------------------------------------------------
+DesenhaStatus PROC
+    lea si, txt_score
+    mov dh, 0
+    mov dl, 1
+    mov bl, COR_BRANCO
+    call PrintAt
+    mov ax, score
+    call ConverteNumero
+    lea si, num_buf
+    mov dh, 0
+    mov dl, 8
+    mov bl, COR_BRANCO
+    call PrintAt
+
+    cmp vidas, 3
+    je DS_Cor3
+    cmp vidas, 2
+    je DS_Cor2
+    lea ax, coracao_01
+    jmp DS_CorOk
+DS_Cor3:
+    lea ax, coracao_03
+    jmp DS_CorOk
+DS_Cor2:
+    lea ax, coracao_02
+DS_CorOk:
+    mov sprite_ptr, ax
+    mov sprite_w, CORACAO_LARG
+    mov sprite_h, CORACAO_ALT
+    mov sprite_x, 145
+    mov sprite_y, 2
+    call DesenhaSprite
+
+    lea ax, relogio
+    mov sprite_ptr, ax
+    mov sprite_w, RELOGIO_LARG
+    mov sprite_h, RELOGIO_ALT
+    mov sprite_x, 258
+    mov sprite_y, 2
+    call DesenhaSprite
+
+    ; O relogio ocupa as colunas 32 a 34; o numero inicia na coluna 36.
+    xor ax, ax
+    mov al, tempo
+    call ConverteNumero
+    lea si, num_buf+3
+    mov dh, 0
+    mov dl, 36
+    mov bl, COR_VERM_CLARO
+    call PrintAt
+    ret
+DesenhaStatus ENDP
+
+; ------------------------------------------------------------
+; Funcao: escolhe bitmap da nave atual.
+; Entrada: nave_tipo.
+; Saida: AX = offset do sprite.
+; ------------------------------------------------------------
+PegaNaveAtual PROC
+    cmp nave_tipo, 0
+    je PNA_1
+    cmp nave_tipo, 1
+    je PNA_2
+    lea ax, nave_03
+    ret
+PNA_1:
+    lea ax, nave_01
+    ret
+PNA_2:
+    lea ax, nave_02
+    ret
+PegaNaveAtual ENDP
+
+; ------------------------------------------------------------
+; Funcao: desenha uma nave se estiver dentro da tela.
+; Entrada: sprite_x e sprite_y ja preenchidos.
+; Saida: nave desenhada ou ignorada.
+; ------------------------------------------------------------
+DesenhaNaveSeVisivel PROC
+    cmp sprite_x, NAVE_MAX_X
+    ja DNSV_Fim
+    call DesenhaSprite
+DNSV_Fim:
+    ret
+DesenhaNaveSeVisivel ENDP
+
+; ------------------------------------------------------------
+; Funcao: desenha grupo de tres naves do mesmo tipo.
+; Entrada: posicoes das naves.
+; Saida: naves visiveis desenhadas.
+; ------------------------------------------------------------
+DesenhaNaves PROC
+    call PegaNaveAtual
+    mov sprite_ptr, ax
+    mov sprite_w, NAVE_LARG
+    mov sprite_h, NAVE_ALT
+    mov ax, nave_x1
+    mov sprite_x, ax
+    mov ax, nave_y1
+    mov sprite_y, ax
+    call DesenhaNaveSeVisivel
+
+    call PegaNaveAtual
+    mov sprite_ptr, ax
+    mov sprite_w, NAVE_LARG
+    mov sprite_h, NAVE_ALT
+    mov ax, nave_x2
+    mov sprite_x, ax
+    mov ax, nave_y2
+    mov sprite_y, ax
+    call DesenhaNaveSeVisivel
+
+    call PegaNaveAtual
+    mov sprite_ptr, ax
+    mov sprite_w, NAVE_LARG
+    mov sprite_h, NAVE_ALT
+    mov ax, nave_x3
+    mov sprite_x, ax
+    mov ax, nave_y3
+    mov sprite_y, ax
+    call DesenhaNaveSeVisivel
+    ret
+DesenhaNaves ENDP
+
+; ------------------------------------------------------------
+; Funcao: desenha cratera e rocha.
+; Entrada: buraco_x e pedra_x.
+; Saida: obstaculos visiveis desenhados.
+; ------------------------------------------------------------
+DesenhaObstaculos PROC
+    cmp buraco_x, BURACO_MAX_X
+    ja DO_Pedra
+    lea ax, buraco_01
+    mov sprite_ptr, ax
+    mov sprite_w, BURACO_LARG
+    mov sprite_h, BURACO_ALT
+    mov ax, buraco_x
+    mov sprite_x, ax
+    mov sprite_y, BURACO_Y
+    call DesenhaSprite
+
+DO_Pedra:
+    cmp pedra_x, PEDRA_MAX_X
+    ja DO_Fim
+    lea ax, pedra_02
+    mov sprite_ptr, ax
+    mov sprite_w, PEDRA_LARG
+    mov sprite_h, PEDRA_ALT
+    mov ax, pedra_x
+    mov sprite_x, ax
+    mov sprite_y, PEDRA_Y
+    call DesenhaSprite
+DO_Fim:
+    ret
+DesenhaObstaculos ENDP
+
+; ------------------------------------------------------------
+; Funcao: desenha jipe.
+; Entrada: jipe_x e jipe_y.
+; Saida: jipe desenhado.
+; ------------------------------------------------------------
+DesenhaJipe PROC
+    lea ax, jipe
+    mov sprite_ptr, ax
+    mov sprite_w, JIPE_LARG
+    mov sprite_h, JIPE_ALT
+    mov ax, jipe_x
+    mov sprite_x, ax
+    mov ax, jipe_y
+    mov sprite_y, ax
+    call DesenhaSprite
+    ret
+DesenhaJipe ENDP
+
+; ------------------------------------------------------------
+; Funcao: pequena pausa entre frames.
+; Entrada: nenhuma.
+; Saida: execucao suspensa por alguns microssegundos.
+; ------------------------------------------------------------
+AguardaFrame PROC
+    push ax
+    push cx
+    push dx
+    mov ah, 86h
+    mov cx, 0
+    mov dx, 25000
+    int 15h
+    pop dx
+    pop cx
+    pop ax
+    ret
+AguardaFrame ENDP
+
+; ------------------------------------------------------------
+; Funcao: tela de fim de jogo.
+; Entrada: score final.
+; Saida: aguarda tecla e retorna.
+; ------------------------------------------------------------
+TelaGameOver PROC
+    call LimpaTela
+    ; Uma unica chamada imprime as dez linhas separadas por 13.
+    lea si, game_over
+    mov dh, 5
+    mov dl, 0
+    mov bl, COR_VERM_CLARO
+    call PrintAt
+    lea si, txt_final
+    mov dh, 17
+    mov dl, 12
+    mov bl, COR_BRANCO
+    call PrintAt
+    mov ax, score
+    call ConverteNumero
+    lea si, num_buf
+    mov dh, 17
+    mov dl, 25
+    mov bl, COR_BRANCO
+    call PrintAt
+    lea si, txt_enter
+    mov dh, 21
+    mov dl, 2
+    mov bl, COR_CINZA
+    call PrintAt
+    call LimpaTeclado
+    mov ah, 00h
+    int 16h
+    ret
+TelaGameOver ENDP
+
+END inicio
