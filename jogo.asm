@@ -49,6 +49,7 @@ CORACAO_ALT     EQU 11
 RELOGIO_LARG    EQU 7
 RELOGIO_ALT     EQU 8
 TEMPO_INICIAL   EQU 50
+FRAME_US        EQU 25000
 JIPE_MIN_X      EQU 0
 JIPE_MAX_X      EQU 150
 JIPE_VELOC      EQU 4
@@ -56,13 +57,21 @@ JIPE_BASE_Y     EQU 183
 BURACO_Y        EQU 193
 PEDRA_Y         EQU 179
 JUMP_ALTURA     EQU 15
-JUMP_TOPO_FR    EQU 18
+JUMP_TOPO_PX    EQU 5
 OBJ_VELOC       EQU 2
 BURACO_SPAWN_X  EQU 340
 PEDRA_SPAWN_X   EQU 460
 BURACO_MAX_X    EQU 306
 PEDRA_MAX_X     EQU 306
 NAVE_MAX_X      EQU 306
+NAVE_GRUPO_MAX  EQU 3
+NAVE_GRUPO_ESPACO EQU 44
+NAVE_Y_MIN      EQU 15
+NAVE_Y_FAIXA    EQU 72
+BURACO_TIPOS    EQU 3
+PEDRA_TIPOS     EQU 4
+OBSTACULO_SPAWN_FAIXA EQU 81
+MENU_ANIM_MAX_X EQU TELA_LARG
 OFFSCREEN_WORD  EQU 60000
 
 ; -----------------------------
@@ -79,6 +88,7 @@ jump_count  db 0
 
 buraco_x    dw BURACO_SPAWN_X
 pedra_x     dw PEDRA_SPAWN_X
+nave_qtd    db NAVE_GRUPO_MAX
 nave_x1     dw 330
 nave_x2     dw 370
 nave_x3     dw 420
@@ -86,11 +96,21 @@ nave_y1     dw 50
 nave_y2     dw 72
 nave_y3     dw 42
 nave_tipo   db 0
+buraco_tipo db 0
+pedra_tipo  db 0
+buraco_saltado db 0
+pedra_saltada  db 0
+buraco_pontuado db 0
+pedra_pontuada  db 0
 
-frame_count db 0
+ultimo_segundo db 0
 cenario_desloc dw 0
 menu_opcao  db 0
 sair_jogo   db 0
+menu_anim_x dw 0
+aleatorio_seed dw 1
+; Segmento de destino usado pelas rotinas graficas: video ou buffer oculto.
+segmento_desenho dw SEG_VIDEO
 
 ; Variaveis auxiliares para desenho
 sprite_ptr  dw 0
@@ -181,6 +201,38 @@ buraco_01 db 6,6,0,0,0,0,0,0,0,0,0,0,6,6
           db 2,2,6,2,2,6,0,0,0,6,2,2,2,2
           db 2,2,2,2,2,2,6,6,6,2,2,2,2,2
 
+; Variacoes desenhadas pela equipe no main.asm; todas medem 14 x 7 pixels.
+buraco_02 db 6,0,0,0,0,0,0,0,0,0,0,0,6,6
+          db 2,6,0,0,0,0,0,0,0,0,6,6,6,2
+          db 2,6,6,0,0,0,0,0,0,6,2,2,2,2
+          db 2,2,6,6,6,0,0,0,6,6,2,2,2,2
+          db 2,2,2,2,6,6,0,6,6,2,2,2,2,2
+          db 2,2,2,2,2,6,6,6,2,2,2,2,2,2
+          db 2,2,2,2,2,2,6,6,2,2,2,2,2,2
+
+buraco_03 db 6,6,6,0,0,0,0,0,0,0,0,0,6,6
+          db 2,2,6,0,0,0,0,0,0,0,0,6,6,2
+          db 2,2,6,0,0,0,0,0,0,0,6,6,2,2
+          db 2,2,2,6,6,0,0,0,0,6,6,2,2,2
+          db 2,2,2,2,6,0,0,0,6,6,2,2,2,2
+          db 2,2,2,2,2,6,0,0,6,2,2,2,2,2
+          db 2,2,2,2,2,6,6,6,6,2,2,2,2,2
+
+pedra_01 db 0,0,0,0,0,0,0,0,0,0,0,0,0,0
+         db 0,0,0,0,0,0,0,0,0,0,0,0,0,0
+         db 0,0,0,0,0,0,0,0,0,0,0,0,0,0
+         db 0,0,0,0,0,0,0,0,0,0,0,0,0,0
+         db 0,0,0,0,0,0,0,0,0,0,0,0,0,0
+         db 0,0,0,0,0,0,0,0,0,0,0,0,0,0
+         db 0,0,0,0,0,0,0,0,0,0,0,0,0,0
+         db 0,0,0,0,0,0,0,0,0,0,0,0,0,0
+         db 0,0,0,6,8,0,0,0,0,0,0,0,0,0
+         db 0,0,0,6,8,0,0,0,0,0,0,0,0,0
+         db 0,0,6,6,8,0,0,0,0,0,0,0,0,0
+         db 0,0,6,6,8,0,0,0,0,0,0,0,0,0
+         db 0,6,6,8,6,0,0,0,0,0,0,0,0,0
+         db 6,6,6,6,6,6,8,0,0,0,0,0,0,0
+
 pedra_02 db 0,0,0,0,0,0,0,0,0,0,0,0,0,0
          db 0,0,0,0,0,0,0,0,0,0,0,0,0,0
          db 0,0,0,6,6,6,8,0,0,0,0,0,0,0
@@ -195,6 +247,21 @@ pedra_02 db 0,0,0,0,0,0,0,0,0,0,0,0,0,0
          db 6,6,6,6,6,6,6,6,8,8,8,8,0,0
          db 6,6,6,6,6,6,8,6,6,6,8,8,0,0
          db 6,6,6,6,6,6,6,6,8,8,8,8,8,0
+
+pedra_03 db 0,0,0,0,0,8,8,8,8,0,0,0,0,0
+         db 0,0,0,0,6,6,6,6,8,8,0,0,0,0
+         db 0,0,0,0,6,6,6,8,8,8,0,0,0,0
+         db 0,0,0,6,6,8,8,6,6,8,0,0,0,0
+         db 0,0,0,6,6,8,6,6,6,8,8,0,0,0
+         db 0,0,0,6,6,6,6,6,8,6,8,0,0,0
+         db 0,0,6,6,6,6,6,8,8,6,8,0,0,0
+         db 0,6,6,6,6,6,8,6,6,6,8,8,0,0
+         db 0,6,6,6,6,6,6,6,6,8,8,8,0,0
+         db 0,6,6,6,6,6,6,6,8,8,6,8,8,0
+         db 0,6,6,6,8,8,6,6,8,6,6,6,8,0
+         db 0,6,6,6,8,6,6,6,6,6,6,6,8,8
+         db 6,6,6,6,6,6,6,6,6,6,6,6,6,8
+         db 6,6,6,6,6,6,6,6,6,6,6,6,6,6
 
 relogio db 0,0,14,14,14,0,0
         db 0,14,14,7,14,14,0
@@ -546,6 +613,11 @@ cenario_terreno db 400 dup(00h)
         db 400 dup(0Ah)
         db 400 dup(0Ah)
 
+; Buffer separado da memoria de video: o quadro e montado aqui antes de aparecer.
+BUFFER_VIDEO SEGMENT PARA PUBLIC 'BUFFER'
+buffer_video db 64000 dup(?)
+BUFFER_VIDEO ENDS
+
 .code
 
 inicio:
@@ -566,6 +638,7 @@ ModoVideo PROC
     int 10h
     mov ax, SEG_VIDEO
     mov es, ax
+    mov segmento_desenho, ax
     ret
 ModoVideo ENDP
 
@@ -582,14 +655,14 @@ ModoTexto ENDP
 
 ; ------------------------------------------------------------
 ; Funcao: limpa toda a tela grafica com preto.
-; Entrada: ES deve apontar para A000h.
-; Saida: memoria de video preenchida com 00h.
+; Entrada: segmento_desenho define o destino do desenho.
+; Saida: destino grafico preenchido com 00h.
 ; ------------------------------------------------------------
 LimpaTela PROC
     push ax
     push cx
     push di
-    mov ax, SEG_VIDEO
+    mov ax, segmento_desenho
     mov es, ax
     xor di, di
     xor ax, ax
@@ -604,7 +677,7 @@ LimpaTela ENDP
 ; ------------------------------------------------------------
 ; Funcao: calcula offset de video.
 ; Entrada: AX = y, BX = x.
-; Saida: DI = y * 320 + x.
+; Saida: DI = y * 320 + x, valido para video ou buffer.
 ; ------------------------------------------------------------
 CalculaOffset PROC
     push ax
@@ -634,7 +707,7 @@ DesenhaRet PROC
     push dx
     push di
 
-    mov ax, SEG_VIDEO
+    mov ax, segmento_desenho
     mov es, ax
 
     mov ax, rect_y
@@ -674,7 +747,7 @@ DesenhaSprite PROC
     push si
     push di
 
-    mov ax, SEG_VIDEO
+    mov ax, segmento_desenho
     mov es, ax
 
     mov ax, sprite_y
@@ -837,36 +910,69 @@ LimpaTeclado ENDP
 
 ; ------------------------------------------------------------
 ; Funcao: desenha os sprites decorativos da tela inicial.
-; Entrada: nenhuma.
+; Entrada: menu_anim_x indica o deslocamento horizontal do grupo.
 ; Saida: jipe e tres tipos de nave aparecem entre titulo e menu.
 ; ------------------------------------------------------------
 DesenhaDecoracaoMenu PROC
-    ; Jipe no lado esquerdo, seguido pelas tres naves da referencia.
+    ; O mesmo deslocamento e aplicado aos quatro sprites.
     mov sprite_ptr, OFFSET jipe
     mov sprite_w, JIPE_LARG
     mov sprite_h, JIPE_ALT
-    mov sprite_x, 92
+    mov ax, menu_anim_x
+    mov sprite_x, ax
     mov sprite_y, 84
+    cmp sprite_x, 300
+    ja DDM_Nave1
     call DesenhaSprite
 
+DDM_Nave1:
     mov sprite_ptr, OFFSET nave_01
     mov sprite_w, NAVE_LARG
     mov sprite_h, NAVE_ALT
-    mov sprite_x, 132
+    mov ax, menu_anim_x
+    add ax, 45
+    mov sprite_x, ax
     mov sprite_y, 82
+    cmp sprite_x, NAVE_MAX_X
+    ja DDM_Nave2
     call DesenhaSprite
 
+DDM_Nave2:
     mov sprite_ptr, OFFSET nave_02
-    mov sprite_x, 170
+    mov ax, menu_anim_x
+    add ax, 90
+    mov sprite_x, ax
     mov sprite_y, 82
+    cmp sprite_x, NAVE_MAX_X
+    ja DDM_Nave3
     call DesenhaSprite
 
+DDM_Nave3:
     mov sprite_ptr, OFFSET nave_03
-    mov sprite_x, 208
+    mov ax, menu_anim_x
+    add ax, 135
+    mov sprite_x, ax
     mov sprite_y, 82
+    cmp sprite_x, NAVE_MAX_X
+    ja DDM_Fim
     call DesenhaSprite
+DDM_Fim:
     ret
 DesenhaDecoracaoMenu ENDP
+
+; ------------------------------------------------------------
+; Funcao: avanca a animacao ciclica da tela inicial.
+; Entrada: menu_anim_x.
+; Saida: grupo anda para a direita e retorna ao inicio fora da tela.
+; ------------------------------------------------------------
+AtualizaMenuAnimacao PROC
+    inc menu_anim_x
+    cmp menu_anim_x, MENU_ANIM_MAX_X
+    jbe AMA_Fim
+    mov menu_anim_x, 0
+AMA_Fim:
+    ret
+AtualizaMenuAnimacao ENDP
 
 ; ------------------------------------------------------------
 ; Funcao: tela inicial com menu Jogar/Sair.
@@ -875,7 +981,7 @@ DesenhaDecoracaoMenu ENDP
 ; ------------------------------------------------------------
 MenuPrincipal PROC
     call ModoVideo
-MP_Redesenha:
+MP_Ciclo:
     call LimpaTela
     lea si, titulo
     mov dh, 2
@@ -911,26 +1017,33 @@ MP_SairCor:
     mov bl, COR_CINZA
     call PrintAt
 
-MP_Tecla:
+    ; Consulta a tecla sem bloquear para a decoracao continuar animada.
+    mov ah, 01h
+    int 16h
+    jz MP_SemTecla
     mov ah, 00h
     int 16h
     cmp al, 13
     je MP_Enter
     cmp al, 0
-    jne MP_Tecla
+    jne MP_SemTecla
     cmp ah, 48h
     je MP_CimaBaixo
     cmp ah, 50h
     je MP_CimaBaixo
-    jmp MP_Tecla
+    jmp MP_SemTecla
 MP_CimaBaixo:
     xor menu_opcao, 1
-    jmp MP_Redesenha
+    jmp MP_SemTecla
 MP_Enter:
     cmp menu_opcao, 0
     jne MP_Fim
     call IniciaPartida
-    jmp MP_Redesenha
+    jmp MP_Ciclo
+MP_SemTecla:
+    call AtualizaMenuAnimacao
+    call AguardaFrame
+    jmp MP_Ciclo
 MP_Fim:
     ret
 MenuPrincipal ENDP
@@ -948,12 +1061,21 @@ IniciaPartida PROC
     mov jipe_y, JIPE_BASE_Y
     mov jump_state, 0
     mov jump_count, 0
-    mov buraco_x, BURACO_SPAWN_X
-    mov pedra_x, PEDRA_SPAWN_X
-    mov nave_x1, 330
-    mov nave_x2, 370
-    mov nave_x3, 420
-    mov nave_tipo, 0
+    mov buraco_saltado, 0
+    mov pedra_saltada, 0
+    mov buraco_pontuado, 0
+    mov pedra_pontuada, 0
+    ; Usa o relogio da BIOS como semente inicial dos sorteios.
+    mov ah, 00h
+    int 1Ah
+    mov aleatorio_seed, dx
+    ; Guarda o segundo atual; o cronometro passa a usar o relogio do DOS.
+    mov ah, 2Ch
+    int 21h
+    mov ultimo_segundo, dh
+    call ReiniciaBuraco
+    call ReiniciaPedra
+    call GeraGrupoNaves
     mov cenario_desloc, 0
     mov sair_jogo, 0
 
@@ -963,7 +1085,6 @@ LoopPartida:
     je FimPartida
     call AtualizaJogo
     call DesenhaJogo
-    call AguardaFrame
     cmp vidas, 0
     je LP_GameOver
     cmp tempo, 0
@@ -1002,6 +1123,8 @@ LE_Esc:
     jmp LE_Fim
 LE_Esq:
     ; Evita que 2 - 4 vire FFFEh e apareca no lado oposto da tela.
+    cmp jump_state, 0
+    jne LE_Fim
     cmp jipe_x, JIPE_VELOC
     jae LE_EsqMove
     mov jipe_x, JIPE_MIN_X
@@ -1011,6 +1134,8 @@ LE_EsqMove:
     jmp LE_Fim
 LE_Dir:
     ; Calcula antes de gravar para nunca ultrapassar JIPE_MAX_X.
+    cmp jump_state, 0
+    jne LE_Fim
     mov ax, jipe_x
     add ax, JIPE_VELOC
     cmp ax, JIPE_MAX_X
@@ -1019,6 +1144,7 @@ LE_Dir:
     jmp LE_Fim
 LE_DirMove:
     mov jipe_x, ax
+    jmp LE_Fim
 LE_Pulo:
     cmp jump_state, 0
     jne LE_Fim
@@ -1049,6 +1175,8 @@ AtualizaJogo ENDP
 AtualizaSalto PROC
     cmp jump_state, 0
     je AS_Fim
+    ; O jipe avanca sozinho enquanto esta no ar.
+    call AvancaJipeNoAr
     cmp jump_state, 1
     je AS_Sobe
     cmp jump_state, 2
@@ -1065,11 +1193,7 @@ AS_Sobe:
     mov jump_count, 0
     jmp AS_Fim
 AS_Topo:
-    inc jump_count
-    cmp jump_count, JUMP_TOPO_FR
-    jb AS_Fim
-    mov jump_state, 3
-    mov jump_count, 0
+    ; A descida e liberada por AvancaJipeNoAr apos 5 pixels automaticos.
     jmp AS_Fim
 AS_Desce:
     add jipe_y, 3
@@ -1083,9 +1207,30 @@ AS_Fim:
 AtualizaSalto ENDP
 
 ; ------------------------------------------------------------
+; Funcao: avanca o jipe durante o salto e conta o trecho no topo.
+; Entrada: jipe_x, jump_state e jump_count.
+; Saida: jipe avanca automaticamente e inicia a descida apos 5 pixels.
+; ------------------------------------------------------------
+AvancaJipeNoAr PROC
+    cmp jipe_x, JIPE_MAX_X
+    jae AJNA_ContaTopo
+    inc jipe_x
+AJNA_ContaTopo:
+    cmp jump_state, 2
+    jne AJNA_Fim
+    inc jump_count
+    cmp jump_count, JUMP_TOPO_PX
+    jb AJNA_Fim
+    mov jump_state, 3
+    mov jump_count, 0
+AJNA_Fim:
+    ret
+AvancaJipeNoAr ENDP
+
+; ------------------------------------------------------------
 ; Funcao: move obstaculos e naves.
 ; Entrada: posicoes atuais.
-; Saida: posicoes atualizadas e score por obstaculos superados.
+; Saida: posicoes atualizadas e tempo reduzido a cada segundo.
 ; ------------------------------------------------------------
 AtualizaObjetos PROC
     ; O deslocamento percorre os 400 pixels e volta ao inicio sem salto.
@@ -1096,43 +1241,241 @@ AtualizaObjetos PROC
 AO_CenarioOk:
     sub buraco_x, OBJ_VELOC
     cmp buraco_x, OFFSCREEN_WORD
-    ja AO_ResetBuraco
-    jmp AO_BuracoOk
-AO_ResetBuraco:
-    mov buraco_x, BURACO_SPAWN_X
-    add score, 50
+    jb AO_BuracoOk
+    call ReiniciaBuraco
 AO_BuracoOk:
     sub pedra_x, OBJ_VELOC
     cmp pedra_x, OFFSCREEN_WORD
-    ja AO_ResetPedra
-    jmp AO_PedraOk
-AO_ResetPedra:
-    mov pedra_x, PEDRA_SPAWN_X
-    add score, 50
+    jb AO_PedraOk
+    call ReiniciaPedra
 AO_PedraOk:
-    dec nave_x1
-    dec nave_x2
-    dec nave_x3
-    cmp nave_x3, OFFSCREEN_WORD
-    jb AO_Fim
-    mov nave_x1, 330
-    mov nave_x2, 370
-    mov nave_x3, 420
-    inc nave_tipo
-    cmp nave_tipo, 3
-    jb AO_Fim
-    mov nave_tipo, 0
-AO_Fim:
-    inc frame_count
-    cmp frame_count, 18
-    jb AO_SemTempo
-    mov frame_count, 0
-    cmp tempo, 0
-    je AO_SemTempo
-    dec tempo
-AO_SemTempo:
+    call AtualizaNaves
+    call VerificaSuperacoes
+    call AtualizaTempo
     ret
 AtualizaObjetos ENDP
+
+; ------------------------------------------------------------
+; Funcao: reduz o tempo usando a mudanca real de segundo do DOS.
+; Entrada: ultimo_segundo e tempo.
+; Saida: tempo diminui uma unica vez a cada segundo de relogio.
+; ------------------------------------------------------------
+AtualizaTempo PROC
+    push ax
+    push dx
+    mov ah, 2Ch
+    int 21h
+    cmp dh, ultimo_segundo
+    je AT_Fim
+    mov ultimo_segundo, dh
+    cmp tempo, 0
+    je AT_Fim
+    dec tempo
+AT_Fim:
+    pop dx
+    pop ax
+    ret
+AtualizaTempo ENDP
+
+; ------------------------------------------------------------
+; Funcao: gera um numero pseudoaleatorio em uma faixa simples.
+; Entrada: BX = limite exclusivo, maior que zero.
+; Saida: AX = valor entre 0 e BX - 1; aleatorio_seed atualizado.
+; ------------------------------------------------------------
+GeraAleatorio PROC
+    push bx
+    push dx
+    push si
+    mov ax, aleatorio_seed
+    mov si, 25173
+    mul si
+    add ax, 13849
+    mov aleatorio_seed, ax
+    xor dx, dx
+    div bx
+    mov ax, dx
+    pop si
+    pop dx
+    pop bx
+    ret
+GeraAleatorio ENDP
+
+; ------------------------------------------------------------
+; Funcao: escolhe nova variacao e posicao inicial para uma cratera.
+; Entrada: nenhuma.
+; Saida: buraco_x, buraco_tipo e controles de pontuacao reiniciados.
+; ------------------------------------------------------------
+ReiniciaBuraco PROC
+    push ax
+    push bx
+    ; A margem direita recebe uma variacao, sempre fora da tela.
+    mov bx, OBSTACULO_SPAWN_FAIXA
+    call GeraAleatorio
+    add ax, BURACO_SPAWN_X
+    mov buraco_x, ax
+    mov bx, BURACO_TIPOS
+    call GeraAleatorio
+    mov buraco_tipo, al
+    mov buraco_saltado, 0
+    mov buraco_pontuado, 0
+    pop bx
+    pop ax
+    ret
+ReiniciaBuraco ENDP
+
+; ------------------------------------------------------------
+; Funcao: escolhe tipo de rocha e a reposiciona apos a cratera.
+; Entrada: nenhuma.
+; Saida: pedra_x, pedra_tipo e controles de pontuacao reiniciados.
+; ------------------------------------------------------------
+ReiniciaPedra PROC
+    push ax
+    push bx
+    ; A rocha nasce depois da cratera e nao invade a metade jogavel.
+    mov bx, OBSTACULO_SPAWN_FAIXA
+    call GeraAleatorio
+    add ax, PEDRA_SPAWN_X
+    mov pedra_x, ax
+    mov bx, PEDRA_TIPOS
+    call GeraAleatorio
+    mov pedra_tipo, al
+    mov pedra_saltada, 0
+    mov pedra_pontuada, 0
+    pop bx
+    pop ax
+    ret
+ReiniciaPedra ENDP
+
+; ------------------------------------------------------------
+; Funcao: cria grupo de 1 a 3 naves de um mesmo tipo.
+; Entrada: semente pseudoaleatoria.
+; Saida: quantidade, tipo, posicoes X e alturas das naves atualizados.
+; ------------------------------------------------------------
+GeraGrupoNaves PROC
+    push ax
+    push bx
+    mov bx, NAVE_GRUPO_MAX
+    call GeraAleatorio
+    inc al
+    mov nave_qtd, al
+    mov bx, 3
+    call GeraAleatorio
+    mov nave_tipo, al
+    mov nave_x1, 330
+    mov nave_x2, 374
+    mov nave_x3, 418
+    mov bx, NAVE_Y_FAIXA
+    call GeraAleatorio
+    add ax, NAVE_Y_MIN
+    mov nave_y1, ax
+    mov bx, NAVE_Y_FAIXA
+    call GeraAleatorio
+    add ax, NAVE_Y_MIN
+    mov nave_y2, ax
+    mov bx, NAVE_Y_FAIXA
+    call GeraAleatorio
+    add ax, NAVE_Y_MIN
+    mov nave_y3, ax
+    cmp nave_qtd, 1
+    jne GGN_TemSegunda
+    mov nave_x2, OFFSCREEN_WORD
+    mov nave_x3, OFFSCREEN_WORD
+    jmp GGN_Fim
+GGN_TemSegunda:
+    cmp nave_qtd, 2
+    jne GGN_Fim
+    mov nave_x3, OFFSCREEN_WORD
+GGN_Fim:
+    pop bx
+    pop ax
+    ret
+GeraGrupoNaves ENDP
+
+; ------------------------------------------------------------
+; Funcao: desloca as naves ativas e cria outro grupo ao sair da tela.
+; Entrada: nave_qtd e posicoes atuais.
+; Saida: grupo atual avanca ou e substituido por outro aleatorio.
+; ------------------------------------------------------------
+AtualizaNaves PROC
+    dec nave_x1
+    cmp nave_qtd, 1
+    je AN_Verifica
+    dec nave_x2
+    cmp nave_qtd, 2
+    je AN_Verifica
+    dec nave_x3
+AN_Verifica:
+    cmp nave_qtd, 1
+    jne AN_DuasOuTres
+    mov ax, nave_x1
+    jmp AN_FimGrupo
+AN_DuasOuTres:
+    cmp nave_qtd, 2
+    jne AN_Tres
+    mov ax, nave_x2
+    jmp AN_FimGrupo
+AN_Tres:
+    mov ax, nave_x3
+AN_FimGrupo:
+    cmp ax, OFFSCREEN_WORD
+    jb AN_Fim
+    call GeraGrupoNaves
+AN_Fim:
+    ret
+AtualizaNaves ENDP
+
+; ------------------------------------------------------------
+; Funcao: atribui pontos uma vez ao superar cratera ou rocha saltando.
+; Entrada: posicoes dos obstaculos, jipe e estado do salto.
+; Saida: score e marcadores de cada obstaculo atualizados.
+; ------------------------------------------------------------
+VerificaSuperacoes PROC
+    cmp jump_state, 0
+    je VS_ConferePassagem
+    mov ax, jipe_x
+    add ax, JIPE_LARG
+    cmp ax, buraco_x
+    jbe VS_MarcaPedra
+    mov ax, buraco_x
+    add ax, BURACO_LARG
+    cmp ax, jipe_x
+    jbe VS_MarcaPedra
+    mov buraco_saltado, 1
+VS_MarcaPedra:
+    mov ax, jipe_x
+    add ax, JIPE_LARG
+    cmp ax, pedra_x
+    jbe VS_ConferePassagem
+    mov ax, pedra_x
+    add ax, PEDRA_LARG
+    cmp ax, jipe_x
+    jbe VS_ConferePassagem
+    mov pedra_saltada, 1
+VS_ConferePassagem:
+    cmp buraco_pontuado, 1
+    je VS_Pedra
+    cmp buraco_saltado, 1
+    jne VS_Pedra
+    mov ax, buraco_x
+    add ax, BURACO_LARG
+    cmp ax, jipe_x
+    ja VS_Pedra
+    add score, 50
+    mov buraco_pontuado, 1
+VS_Pedra:
+    cmp pedra_pontuada, 1
+    je VS_Fim
+    cmp pedra_saltada, 1
+    jne VS_Fim
+    mov ax, pedra_x
+    add ax, PEDRA_LARG
+    cmp ax, jipe_x
+    ja VS_Fim
+    add score, 50
+    mov pedra_pontuada, 1
+VS_Fim:
+    ret
+VerificaSuperacoes ENDP
 
 ; ------------------------------------------------------------
 ; Funcao: verifica colisao simples do jipe com buraco/rocha.
@@ -1181,8 +1524,8 @@ PerdeVida PROC
     mov jipe_y, JIPE_BASE_Y
     mov jump_state, 0
     mov jump_count, 0
-    mov buraco_x, BURACO_SPAWN_X
-    mov pedra_x, PEDRA_SPAWN_X
+    call ReiniciaBuraco
+    call ReiniciaPedra
 PV_Fim:
     ret
 PerdeVida ENDP
@@ -1190,17 +1533,55 @@ PerdeVida ENDP
 ; ------------------------------------------------------------
 ; Funcao: desenha frame completo do jogo.
 ; Entrada: estado atual.
-; Saida: tela atualizada.
+; Saida: quadro completo e HUD sao exibidos sem limpar a tela visivel.
 ; ------------------------------------------------------------
 DesenhaJogo PROC
-    call AguardaRetraco
+    ; Primeiro monta todo o cenario no buffer fora da tela.
+    mov ax, SEG buffer_video
+    mov segmento_desenho, ax
     call DesenhaCenario
-    call DesenhaStatus
     call DesenhaNaves
     call DesenhaObstaculos
     call DesenhaJipe
+
+    ; A copia para A000h ocorre somente depois do quadro estar completo.
+    call AguardaRetraco
+    call ApresentaBuffer
+    mov ax, SEG_VIDEO
+    mov segmento_desenho, ax
+    ; O HUD e desenhado por ultimo e nao sera apagado durante o quadro atual.
+    call DesenhaStatus
     ret
 DesenhaJogo ENDP
+
+; ------------------------------------------------------------
+; Funcao: apresenta o buffer completo na memoria de video.
+; Entrada: buffer_video pronto e retraco vertical iniciado.
+; Saida: os 64000 pixels do buffer ocupam A000h.
+; ------------------------------------------------------------
+ApresentaBuffer PROC
+    push ax
+    push cx
+    push si
+    push di
+    push ds
+    push es
+    mov ax, SEG buffer_video
+    mov ds, ax
+    mov si, OFFSET buffer_video
+    mov ax, SEG_VIDEO
+    mov es, ax
+    xor di, di
+    mov cx, 32000
+    rep movsw
+    pop es
+    pop ds
+    pop di
+    pop si
+    pop cx
+    pop ax
+    ret
+ApresentaBuffer ENDP
 
 ; ------------------------------------------------------------
 ; Funcao: aguarda o retraco vertical da VGA.
@@ -1262,7 +1643,7 @@ DesenhaFaixaCenario PROC
     push bp
     push es
 
-    mov ax, SEG_VIDEO
+    mov ax, segmento_desenho
     mov es, ax
     mov ax, faixa_y
     mov draw_y, ax
@@ -1440,6 +1821,51 @@ PNA_2:
 PegaNaveAtual ENDP
 
 ; ------------------------------------------------------------
+; Funcao: escolhe o bitmap da cratera sorteada.
+; Entrada: buraco_tipo entre 0 e 2.
+; Saida: AX = offset do bitmap da cratera.
+; ------------------------------------------------------------
+PegaBuracoAtual PROC
+    cmp buraco_tipo, 0
+    je PBA_1
+    cmp buraco_tipo, 1
+    je PBA_2
+    lea ax, buraco_03
+    ret
+PBA_1:
+    lea ax, buraco_01
+    ret
+PBA_2:
+    lea ax, buraco_02
+    ret
+PegaBuracoAtual ENDP
+
+; ------------------------------------------------------------
+; Funcao: escolhe o bitmap da rocha sorteada.
+; Entrada: pedra_tipo entre 0 e 3.
+; Saida: AX = offset do bitmap; o quarto comportamento reutiliza a arte 3.
+; ------------------------------------------------------------
+PegaPedraAtual PROC
+    cmp pedra_tipo, 0
+    je PPA_1
+    cmp pedra_tipo, 1
+    je PPA_2
+    cmp pedra_tipo, 2
+    je PPA_3
+    lea ax, pedra_03
+    ret
+PPA_1:
+    lea ax, pedra_01
+    ret
+PPA_2:
+    lea ax, pedra_02
+    ret
+PPA_3:
+    lea ax, pedra_03
+    ret
+PegaPedraAtual ENDP
+
+; ------------------------------------------------------------
 ; Funcao: desenha uma nave se estiver dentro da tela.
 ; Entrada: sprite_x e sprite_y ja preenchidos.
 ; Saida: nave desenhada ou ignorada.
@@ -1454,7 +1880,7 @@ DesenhaNaveSeVisivel ENDP
 
 ; ------------------------------------------------------------
 ; Funcao: desenha grupo de tres naves do mesmo tipo.
-; Entrada: posicoes das naves.
+; Entrada: nave_qtd e posicoes das naves.
 ; Saida: naves visiveis desenhadas.
 ; ------------------------------------------------------------
 DesenhaNaves PROC
@@ -1468,6 +1894,8 @@ DesenhaNaves PROC
     mov sprite_y, ax
     call DesenhaNaveSeVisivel
 
+    cmp nave_qtd, 1
+    je DN_Fim
     call PegaNaveAtual
     mov sprite_ptr, ax
     mov sprite_w, NAVE_LARG
@@ -1478,6 +1906,8 @@ DesenhaNaves PROC
     mov sprite_y, ax
     call DesenhaNaveSeVisivel
 
+    cmp nave_qtd, 2
+    je DN_Fim
     call PegaNaveAtual
     mov sprite_ptr, ax
     mov sprite_w, NAVE_LARG
@@ -1487,6 +1917,7 @@ DesenhaNaves PROC
     mov ax, nave_y3
     mov sprite_y, ax
     call DesenhaNaveSeVisivel
+DN_Fim:
     ret
 DesenhaNaves ENDP
 
@@ -1498,7 +1929,7 @@ DesenhaNaves ENDP
 DesenhaObstaculos PROC
     cmp buraco_x, BURACO_MAX_X
     ja DO_Pedra
-    lea ax, buraco_01
+    call PegaBuracoAtual
     mov sprite_ptr, ax
     mov sprite_w, BURACO_LARG
     mov sprite_h, BURACO_ALT
@@ -1510,7 +1941,7 @@ DesenhaObstaculos PROC
 DO_Pedra:
     cmp pedra_x, PEDRA_MAX_X
     ja DO_Fim
-    lea ax, pedra_02
+    call PegaPedraAtual
     mov sprite_ptr, ax
     mov sprite_w, PEDRA_LARG
     mov sprite_h, PEDRA_ALT
@@ -1551,7 +1982,7 @@ AguardaFrame PROC
     push dx
     mov ah, 86h
     mov cx, 0
-    mov dx, 25000
+    mov dx, FRAME_US
     int 15h
     pop dx
     pop cx
