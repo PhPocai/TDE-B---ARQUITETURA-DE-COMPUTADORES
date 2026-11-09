@@ -12,76 +12,80 @@
 ; -----------------------------
 ; Constantes do modo de video
 ; -----------------------------
-TELA_LARG       EQU 320
-TELA_ALT        EQU 200
-SOLO_Y          EQU 193
-SEG_VIDEO       EQU 0A000h
+TELA_LARG       EQU 320    ; Largura da tela VGA: 320 pixels por linha.
+TELA_ALT        EQU 200    ; Altura da tela VGA: 200 linhas de pixels.
+SOLO_Y          EQU 193    ; Linha inicial do solo na parte inferior da tela.
+SEG_VIDEO       EQU 0A000h ; Segmento de memoria da tela no modo de video 13h.
 
-COR_PRETO       EQU 00h
-COR_VERDE       EQU 02h
-COR_CINZA       EQU 08h
-COR_AZUL_CLARO  EQU 09h
-COR_VERDE_CLARO EQU 0Ah
-COR_VERM_CLARO  EQU 0Ch
-COR_BRANCO      EQU 0Fh
-
-FUNDO_LARGURA EQU 400
-FUNDO_ALTURA  EQU 48
+FUNDO_LARGURA EQU 400      ; Largura do sprite do fundo; excede a tela para permitir rolagem.
+FUNDO_ALTURA  EQU 48       ; Altura, em pixels, de cada faixa do fundo.
 
 ; As faixas se sobrepoem: o terreno verde cobre a base das montanhas azuis.
-CENARIO_MONTANHAS_Y EQU 105
-CENARIO_TERRENO_Y   EQU 145
-CENARIO_BASE_Y      EQU CENARIO_MONTANHAS_Y + FUNDO_ALTURA
-CENARIO_BASE_ALT    EQU SOLO_Y - CENARIO_BASE_Y
-CENARIO_MAX_DESLOC  EQU FUNDO_LARGURA - 1
-CENARIO_VELOC       EQU 1
+CENARIO_MONTANHAS_Y EQU 105 ; Linha Y onde a faixa de montanhas comeca.
+CENARIO_TERRENO_Y   EQU 145 ; Linha Y onde a faixa verde do terreno comeca.
+CENARIO_BASE_Y      EQU CENARIO_MONTANHAS_Y + FUNDO_ALTURA ; Linha imediatamente apos as montanhas.
+CENARIO_BASE_ALT    EQU SOLO_Y - CENARIO_BASE_Y ; Altura da area azul entre montanhas e solo.
+CENARIO_MAX_DESLOC  EQU FUNDO_LARGURA - 1 ; Maior deslocamento antes de reiniciar o fundo.
+CENARIO_VELOC       EQU 1   ; Pixels deslocados pelo cenario em cada atualizacao.
 
-JIPE_LARG       EQU 20
-JIPE_ALT        EQU 10
-NAVE_LARG       EQU 14
-NAVE_ALT        EQU 14
-BURACO_LARG     EQU 14
-BURACO_ALT      EQU 7
-PEDRA_LARG      EQU 14
-PEDRA_ALT       EQU 14
-CORACAO_LARG    EQU 18
-CORACAO_ALT     EQU 11
-RELOGIO_LARG    EQU 7
-RELOGIO_ALT     EQU 8
-TEMPO_INICIAL   EQU 50
-FRAME_US        EQU 25000
-JIPE_MIN_X      EQU 0
-JIPE_MAX_X      EQU 150
-JIPE_VELOC      EQU 4
-JIPE_BASE_Y     EQU 183
-BURACO_Y        EQU 193
-PEDRA_Y         EQU 179
-JUMP_ALTURA     EQU 15
-JUMP_TOPO_PX    EQU 5
-OBJ_VELOC       EQU 2
-BURACO_SPAWN_X  EQU 340
-PEDRA_SPAWN_X   EQU 460
-BURACO_MAX_X    EQU 306
-PEDRA_MAX_X     EQU 306
-NAVE_MAX_X      EQU 306
-NAVE_GRUPO_MAX  EQU 3
-NAVE_GRUPO_ESPACO EQU 44
-NAVE_Y_MIN      EQU 15
-NAVE_Y_FAIXA    EQU 72
-BURACO_TIPOS    EQU 3
-PEDRA_TIPOS     EQU 4
-OBSTACULO_SPAWN_FAIXA EQU 81
-MENU_ANIM_MAX_X EQU TELA_LARG
-OFFSCREEN_WORD  EQU 60000
+JIPE_LARG       EQU 20      ; Largura do bitmap do jipe.
+JIPE_ALT        EQU 10      ; Altura do bitmap do jipe.
+NAVE_LARG       EQU 14      ; Largura do bitmap de cada nave.
+NAVE_ALT        EQU 14      ; Altura do bitmap de cada nave.
+BURACO_LARG     EQU 14      ; Largura do bitmap do buraco.
+BURACO_ALT      EQU 7       ; Altura do bitmap do buraco.
+PEDRA_LARG      EQU 14      ; Largura do bitmap da pedra.
+PEDRA_ALT       EQU 14      ; Altura do bitmap da pedra.
+CORACAO_LARG    EQU 18      ; Largura do icone de vidas no HUD.
+CORACAO_ALT     EQU 11      ; Altura do icone de vidas no HUD.
+RELOGIO_LARG    EQU 7       ; Largura do icone de tempo no HUD.
+RELOGIO_ALT     EQU 8       ; Altura do icone de tempo no HUD.
+TEMPO_INICIAL   EQU 50      ; Quantidade de segundos no inicio da partida.
+FRAME_US        EQU 25000   ; Espera de 25 mil microssegundos entre os frames.
+VIDAS_INICIAIS  EQU 3       ; Numero de vidas atribuido ao iniciar a partida.
+JIPE_INICIAL_X  EQU 10      ; Posicao horizontal do jipe ao iniciar ou perder vida.
+JIPE_MIN_X      EQU 0       ; Limite esquerdo permitido para o jipe.
+JIPE_MAX_X      EQU 150     ; Limite direito permitido para o jipe.
+JIPE_VELOC      EQU 4       ; Pixels movidos pelo jipe em cada comando lateral.
+JIPE_BASE_Y     EQU 183     ; Posicao vertical do jipe quando esta sobre o solo.
+JIPE_MENU_Y     EQU 84      ; Posicao vertical do jipe decorativo no menu.
+JIPE_MENU_MAX_X EQU TELA_LARG - JIPE_LARG ; Ultimo X que mantem o jipe inteiro no menu.
+BURACO_Y        EQU 193     ; Posicao vertical que alinha o buraco ao chao.
+PEDRA_Y         EQU 179     ; Posicao vertical que apoia a pedra no chao.
+JUMP_ALTURA     EQU 15      ; Altura maxima atingida pelo jipe no salto.
+JUMP_TOPO_PX    EQU 5       ; Pixels subidos ou descidos a cada atualizacao do salto.
+OBJ_VELOC       EQU 2       ; Pixels que naves e obstaculos avancam para a esquerda por frame.
+BURACO_SPAWN_X  EQU 340     ; X inicial do buraco, fora da borda direita da tela.
+PEDRA_SPAWN_X   EQU 460     ; X inicial da pedra, separado do buraco.
+BURACO_MAX_X    EQU 306     ; Maior X que permite desenhar o buraco inteiro na tela.
+PEDRA_MAX_X     EQU 306     ; Maior X que permite desenhar a pedra inteira na tela.
+NAVE_MAX_X      EQU 306     ; Maior X que permite desenhar uma nave inteira na tela.
+NAVE_GRUPO_MAX  EQU 3       ; Numero maximo de naves geradas em um grupo.
+NAVE_GRUPO_ESPACO EQU 44    ; Distancia horizontal entre duas naves do mesmo grupo.
+NAVE_SPAWN_X    EQU 330     ; X inicial da primeira nave antes de aparecer na tela.
+NAVE_Y_MIN      EQU 15      ; Menor altura vertical permitida para uma nave.
+NAVE_Y_FAIXA    EQU 72      ; Faixa aleatoria adicionada a altura minima da nave.
+BURACO_TIPOS    EQU 3       ; Numero de sprites diferentes de buraco disponiveis.
+PEDRA_TIPOS     EQU 4       ; Numero de comportamentos sorteados para pedras.
+OBSTACULO_SPAWN_FAIXA EQU 81 ; Faixa aleatoria usada ao reposicionar obstaculos.
+MENU_ANIM_MAX_X EQU TELA_LARG ; X em que a animacao decorativa do menu reinicia.
+MENU_NAVE_1_X   EQU 45      ; Deslocamento da primeira nave em relacao ao jipe do menu.
+MENU_NAVE_2_X   EQU 90      ; Deslocamento da segunda nave em relacao ao jipe do menu.
+MENU_NAVE_3_X   EQU 135     ; Deslocamento da terceira nave em relacao ao jipe do menu.
+MENU_NAVE_Y     EQU 82      ; Posicao vertical das naves decorativas do menu.
+HUD_CORACAO_X   EQU 145     ; Posicao horizontal do icone de vidas no HUD.
+HUD_RELOGIO_X   EQU 258     ; Posicao horizontal do icone de tempo no HUD.
+HUD_Y           EQU 2       ; Posicao vertical comum aos icones do HUD.
+OFFSCREEN_WORD  EQU 60000   ; Valor de X usado para manter um objeto fora da tela.
 
 ; -----------------------------
 ; Estado do jogo
 ; -----------------------------
-vidas       db 3
+vidas       db VIDAS_INICIAIS
 score       dw 0
 tempo       db TEMPO_INICIAL
 
-jipe_x      dw 10
+jipe_x      dw JIPE_INICIAL_X
 jipe_y      dw JIPE_BASE_Y
 jump_state  db 0
 jump_count  db 0
@@ -89,9 +93,9 @@ jump_count  db 0
 buraco_x    dw BURACO_SPAWN_X
 pedra_x     dw PEDRA_SPAWN_X
 nave_qtd    db NAVE_GRUPO_MAX
-nave_x1     dw 330
-nave_x2     dw 370
-nave_x3     dw 420
+nave_x1     dw NAVE_SPAWN_X
+nave_x2     dw NAVE_SPAWN_X + NAVE_GRUPO_ESPACO
+nave_x3     dw NAVE_SPAWN_X + NAVE_GRUPO_ESPACO + NAVE_GRUPO_ESPACO
 nave_y1     dw 50
 nave_y2     dw 72
 nave_y3     dw 42
@@ -112,18 +116,6 @@ aleatorio_seed dw 1
 ; Segmento de destino usado pelas rotinas graficas: video ou buffer oculto.
 segmento_desenho dw SEG_VIDEO
 
-; Variaveis auxiliares para desenho
-sprite_ptr  dw 0
-sprite_w    dw 0
-sprite_h    dw 0
-sprite_x    dw 0
-sprite_y    dw 0
-
-rect_x      dw 0
-rect_y      dw 0
-rect_w      dw 0
-rect_h      dw 0
-rect_cor    db 0
 draw_y      dw 0
 
 faixa_ptr     dw 0
@@ -697,7 +689,7 @@ CalculaOffset ENDP
 
 ; ------------------------------------------------------------
 ; Funcao: desenha retangulo preenchido.
-; Entrada: rect_x, rect_y, rect_w, rect_h, rect_cor.
+; Entrada: AX = x, BX = y, CX = largura, DX = altura, SI = cor.
 ; Saida: pixels escritos na tela.
 ; ------------------------------------------------------------
 DesenhaRet PROC
@@ -705,28 +697,31 @@ DesenhaRet PROC
     push bx
     push cx
     push dx
+    push si
     push di
+    push bp
 
+    ; BP guarda a linha atual e BX preserva a coluna inicial.
+    mov bp, bx
+    mov bx, ax
     mov ax, segmento_desenho
     mov es, ax
-
-    mov ax, rect_y
-    mov draw_y, ax
-    mov dx, rect_h
 DR_Linha:
     cmp dx, 0
     je DR_Fim
-    mov ax, draw_y
-    mov bx, rect_x
+    mov ax, bp
     call CalculaOffset
-    mov cx, rect_w
-    mov al, rect_cor
+    push cx
+    mov ax, si
     rep stosb
-    inc draw_y
+    pop cx
+    inc bp
     dec dx
     jmp DR_Linha
 DR_Fim:
+    pop bp
     pop di
+    pop si
     pop dx
     pop cx
     pop bx
@@ -736,31 +731,23 @@ DesenhaRet ENDP
 
 ; ------------------------------------------------------------
 ; Funcao: desenha sprite com transparencia.
-; Entrada: sprite_ptr, sprite_w, sprite_h, sprite_x, sprite_y.
+; Entrada: SI = bitmap, AX = x, BX = y, CX = largura, DX = altura.
 ; Saida: pixels diferentes de 00h sao copiados para a tela.
 ; ------------------------------------------------------------
 DesenhaSprite PROC
-    push ax
-    push bx
-    push cx
-    push dx
-    push si
     push di
+    push bp
 
+    mov bp, bx
+    mov bx, ax
     mov ax, segmento_desenho
     mov es, ax
-
-    mov ax, sprite_y
-    mov draw_y, ax
-    mov si, sprite_ptr
-    mov dx, sprite_h
 DS_Linha:
     cmp dx, 0
     je DS_Fim
-    mov ax, draw_y
-    mov bx, sprite_x
+    mov ax, bp
     call CalculaOffset
-    mov cx, sprite_w
+    push cx
 DS_Coluna:
     lodsb
     cmp al, 0
@@ -769,16 +756,13 @@ DS_Coluna:
 DS_Transp:
     inc di
     loop DS_Coluna
-    inc draw_y
+    pop cx
+    inc bp
     dec dx
     jmp DS_Linha
 DS_Fim:
+    pop bp
     pop di
-    pop si
-    pop dx
-    pop cx
-    pop bx
-    pop ax
     ret
 DesenhaSprite ENDP
 
@@ -915,45 +899,45 @@ LimpaTeclado ENDP
 ; ------------------------------------------------------------
 DesenhaDecoracaoMenu PROC
     ; O mesmo deslocamento e aplicado aos quatro sprites.
-    mov sprite_ptr, OFFSET jipe
-    mov sprite_w, JIPE_LARG
-    mov sprite_h, JIPE_ALT
+    mov si, OFFSET jipe
     mov ax, menu_anim_x
-    mov sprite_x, ax
-    mov sprite_y, 84
-    cmp sprite_x, 300
+    mov bx, JIPE_MENU_Y
+    mov cx, JIPE_LARG
+    mov dx, JIPE_ALT
+    cmp ax, JIPE_MENU_MAX_X
     ja DDM_Nave1
     call DesenhaSprite
 
 DDM_Nave1:
-    mov sprite_ptr, OFFSET nave_01
-    mov sprite_w, NAVE_LARG
-    mov sprite_h, NAVE_ALT
+    mov si, OFFSET nave_01
     mov ax, menu_anim_x
-    add ax, 45
-    mov sprite_x, ax
-    mov sprite_y, 82
-    cmp sprite_x, NAVE_MAX_X
+    add ax, MENU_NAVE_1_X
+    mov bx, MENU_NAVE_Y
+    mov cx, NAVE_LARG
+    mov dx, NAVE_ALT
+    cmp ax, NAVE_MAX_X
     ja DDM_Nave2
     call DesenhaSprite
 
 DDM_Nave2:
-    mov sprite_ptr, OFFSET nave_02
+    mov si, OFFSET nave_02
     mov ax, menu_anim_x
-    add ax, 90
-    mov sprite_x, ax
-    mov sprite_y, 82
-    cmp sprite_x, NAVE_MAX_X
+    add ax, MENU_NAVE_2_X
+    mov bx, MENU_NAVE_Y
+    mov cx, NAVE_LARG
+    mov dx, NAVE_ALT
+    cmp ax, NAVE_MAX_X
     ja DDM_Nave3
     call DesenhaSprite
 
 DDM_Nave3:
-    mov sprite_ptr, OFFSET nave_03
+    mov si, OFFSET nave_03
     mov ax, menu_anim_x
-    add ax, 135
-    mov sprite_x, ax
-    mov sprite_y, 82
-    cmp sprite_x, NAVE_MAX_X
+    add ax, MENU_NAVE_3_X
+    mov bx, MENU_NAVE_Y
+    mov cx, NAVE_LARG
+    mov dx, NAVE_ALT
+    cmp ax, NAVE_MAX_X
     ja DDM_Fim
     call DesenhaSprite
 DDM_Fim:
@@ -986,7 +970,7 @@ MP_Ciclo:
     lea si, titulo
     mov dh, 2
     mov dl, 5
-    mov bl, COR_VERDE_CLARO
+    mov bl, 0Ah
     call PrintAt
     call DesenhaDecoracaoMenu
 
@@ -994,27 +978,27 @@ MP_Ciclo:
     lea si, jogar
     mov dh, 13
     mov dl, 0
-    mov bl, COR_BRANCO
+    mov bl, 0Fh
     cmp menu_opcao, 0
     jne MP_JogarCor
-    mov bl, COR_VERM_CLARO
+    mov bl, 0Ch
 MP_JogarCor:
     call PrintAt
 
     lea si, sair
     mov dh, 17
     mov dl, 0
-    mov bl, COR_BRANCO
+    mov bl, 0Fh
     cmp menu_opcao, 1
     jne MP_SairCor
-    mov bl, COR_VERM_CLARO
+    mov bl, 0Ch
 MP_SairCor:
     call PrintAt
 
     lea si, txt_ajuda
     mov dh, 23
     mov dl, 1
-    mov bl, COR_CINZA
+    mov bl, 08h
     call PrintAt
 
     ; Consulta a tecla sem bloquear para a decoracao continuar animada.
@@ -1054,10 +1038,10 @@ MenuPrincipal ENDP
 ; Saida: retorna ao menu apos Game Over ou Esc.
 ; ------------------------------------------------------------
 IniciaPartida PROC
-    mov vidas, 3
+    mov vidas, 
     mov score, 0
     mov tempo, TEMPO_INICIAL
-    mov jipe_x, 10
+    mov jipe_x, JIPE_INICIAL_X
     mov jipe_y, JIPE_BASE_Y
     mov jump_state, 0
     mov jump_count, 0
@@ -1358,12 +1342,15 @@ GeraGrupoNaves PROC
     call GeraAleatorio
     inc al
     mov nave_qtd, al
-    mov bx, 3
+    mov bx, 3                 ; Ha tres sprites de nave: indices 0, 1 e 2.
     call GeraAleatorio
     mov nave_tipo, al
-    mov nave_x1, 330
-    mov nave_x2, 374
-    mov nave_x3, 418
+    mov nave_x1, NAVE_SPAWN_X
+    mov ax, NAVE_SPAWN_X
+    add ax, NAVE_GRUPO_ESPACO
+    mov nave_x2, ax
+    add ax, NAVE_GRUPO_ESPACO
+    mov nave_x3, ax
     mov bx, NAVE_Y_FAIXA
     call GeraAleatorio
     add ax, NAVE_Y_MIN
@@ -1520,7 +1507,7 @@ PerdeVida PROC
     cmp vidas, 0
     je PV_Fim
     dec vidas
-    mov jipe_x, 10
+    mov jipe_x, JIPE_INICIAL_X
     mov jipe_y, JIPE_BASE_Y
     mov jump_state, 0
     mov jump_count, 0
@@ -1619,7 +1606,7 @@ CopiaTrechoFaixa PROC
 CTF_Transparente:
 CTF_Pixel:
     lodsb
-    cmp al, COR_PRETO
+    cmp al, 00h
     je CTF_PixelTransparente
     mov es:[di], al
 CTF_PixelTransparente:
@@ -1702,11 +1689,11 @@ DesenhaFaixaCenario ENDP
 ; ------------------------------------------------------------
 DesenhaCenario PROC
     ; Limpa o frame anterior antes de copiar as duas faixas do cenario.
-    mov rect_x, 0
-    mov rect_y, 0
-    mov rect_w, TELA_LARG
-    mov rect_h, TELA_ALT
-    mov rect_cor, COR_PRETO
+    xor ax, ax
+    xor bx, bx
+    mov cx, TELA_LARG
+    mov dx, TELA_ALT
+    xor si, si
     call DesenhaRet
 
     mov faixa_ptr, OFFSET cenario_montanhas
@@ -1720,11 +1707,11 @@ DesenhaCenario PROC
 
     ; Completa o azul abaixo do bitmap das montanhas.
     ; Assim, o 00h transparente do terreno revela o ceu de fundo azul.
-    mov rect_x, 0
-    mov rect_y, CENARIO_BASE_Y
-    mov rect_w, TELA_LARG
-    mov rect_h, CENARIO_BASE_ALT
-    mov rect_cor, COR_AZUL_CLARO
+    xor ax, ax
+    mov bx, CENARIO_BASE_Y
+    mov cx, TELA_LARG
+    mov dx, CENARIO_BASE_ALT
+    mov si, 09h
     call DesenhaRet
 
     mov faixa_ptr, OFFSET cenario_terreno
@@ -1733,11 +1720,11 @@ DesenhaCenario PROC
     call DesenhaFaixaCenario
 
     ; Faixa verde onde buracos e pedras se deslocam.
-    mov rect_x, 0
-    mov rect_y, SOLO_Y
-    mov rect_w, TELA_LARG
-    mov rect_h, 7
-    mov rect_cor, COR_VERDE
+    xor ax, ax
+    mov bx, SOLO_Y
+    mov cx, TELA_LARG
+    mov dx, 7
+    mov si, 02h
     call DesenhaRet
     ret
 DesenhaCenario ENDP
@@ -1751,17 +1738,17 @@ DesenhaStatus PROC
     lea si, txt_score
     mov dh, 0
     mov dl, 1
-    mov bl, COR_BRANCO
+    mov bl, 0Fh
     call PrintAt
     mov ax, score
     call ConverteNumero
     lea si, num_buf
     mov dh, 0
     mov dl, 8
-    mov bl, COR_BRANCO
+    mov bl, 0Fh
     call PrintAt
 
-    cmp vidas, 3
+    cmp vidas, VIDAS_INICIAIS
     je DS_Cor3
     cmp vidas, 2
     je DS_Cor2
@@ -1773,19 +1760,18 @@ DS_Cor3:
 DS_Cor2:
     lea ax, coracao_02
 DS_CorOk:
-    mov sprite_ptr, ax
-    mov sprite_w, CORACAO_LARG
-    mov sprite_h, CORACAO_ALT
-    mov sprite_x, 145
-    mov sprite_y, 2
+    mov si, ax
+    mov ax, HUD_CORACAO_X
+    mov bx, HUD_Y
+    mov cx, CORACAO_LARG
+    mov dx, CORACAO_ALT
     call DesenhaSprite
 
-    lea ax, relogio
-    mov sprite_ptr, ax
-    mov sprite_w, RELOGIO_LARG
-    mov sprite_h, RELOGIO_ALT
-    mov sprite_x, 258
-    mov sprite_y, 2
+    mov si, OFFSET relogio
+    mov ax, HUD_RELOGIO_X
+    mov bx, HUD_Y
+    mov cx, RELOGIO_LARG
+    mov dx, RELOGIO_ALT
     call DesenhaSprite
 
     ; O relogio ocupa as colunas 32 a 34; o numero inicia na coluna 36.
@@ -1795,7 +1781,7 @@ DS_CorOk:
     lea si, num_buf+3
     mov dh, 0
     mov dl, 36
-    mov bl, COR_VERM_CLARO
+    mov bl, 0Ch
     call PrintAt
     ret
 DesenhaStatus ENDP
@@ -1867,11 +1853,11 @@ PegaPedraAtual ENDP
 
 ; ------------------------------------------------------------
 ; Funcao: desenha uma nave se estiver dentro da tela.
-; Entrada: sprite_x e sprite_y ja preenchidos.
+; Entrada: parametros do sprite em registradores; AX contem a coordenada X.
 ; Saida: nave desenhada ou ignorada.
 ; ------------------------------------------------------------
 DesenhaNaveSeVisivel PROC
-    cmp sprite_x, NAVE_MAX_X
+    cmp ax, NAVE_MAX_X
     ja DNSV_Fim
     call DesenhaSprite
 DNSV_Fim:
@@ -1885,37 +1871,31 @@ DesenhaNaveSeVisivel ENDP
 ; ------------------------------------------------------------
 DesenhaNaves PROC
     call PegaNaveAtual
-    mov sprite_ptr, ax
-    mov sprite_w, NAVE_LARG
-    mov sprite_h, NAVE_ALT
+    mov si, ax
     mov ax, nave_x1
-    mov sprite_x, ax
-    mov ax, nave_y1
-    mov sprite_y, ax
+    mov bx, nave_y1
+    mov cx, NAVE_LARG
+    mov dx, NAVE_ALT
     call DesenhaNaveSeVisivel
 
     cmp nave_qtd, 1
     je DN_Fim
     call PegaNaveAtual
-    mov sprite_ptr, ax
-    mov sprite_w, NAVE_LARG
-    mov sprite_h, NAVE_ALT
+    mov si, ax
     mov ax, nave_x2
-    mov sprite_x, ax
-    mov ax, nave_y2
-    mov sprite_y, ax
+    mov bx, nave_y2
+    mov cx, NAVE_LARG
+    mov dx, NAVE_ALT
     call DesenhaNaveSeVisivel
 
     cmp nave_qtd, 2
     je DN_Fim
     call PegaNaveAtual
-    mov sprite_ptr, ax
-    mov sprite_w, NAVE_LARG
-    mov sprite_h, NAVE_ALT
+    mov si, ax
     mov ax, nave_x3
-    mov sprite_x, ax
-    mov ax, nave_y3
-    mov sprite_y, ax
+    mov bx, nave_y3
+    mov cx, NAVE_LARG
+    mov dx, NAVE_ALT
     call DesenhaNaveSeVisivel
 DN_Fim:
     ret
@@ -1930,24 +1910,22 @@ DesenhaObstaculos PROC
     cmp buraco_x, BURACO_MAX_X
     ja DO_Pedra
     call PegaBuracoAtual
-    mov sprite_ptr, ax
-    mov sprite_w, BURACO_LARG
-    mov sprite_h, BURACO_ALT
+    mov si, ax
     mov ax, buraco_x
-    mov sprite_x, ax
-    mov sprite_y, BURACO_Y
+    mov bx, BURACO_Y
+    mov cx, BURACO_LARG
+    mov dx, BURACO_ALT
     call DesenhaSprite
 
 DO_Pedra:
     cmp pedra_x, PEDRA_MAX_X
     ja DO_Fim
     call PegaPedraAtual
-    mov sprite_ptr, ax
-    mov sprite_w, PEDRA_LARG
-    mov sprite_h, PEDRA_ALT
+    mov si, ax
     mov ax, pedra_x
-    mov sprite_x, ax
-    mov sprite_y, PEDRA_Y
+    mov bx, PEDRA_Y
+    mov cx, PEDRA_LARG
+    mov dx, PEDRA_ALT
     call DesenhaSprite
 DO_Fim:
     ret
@@ -1959,14 +1937,11 @@ DesenhaObstaculos ENDP
 ; Saida: jipe desenhado.
 ; ------------------------------------------------------------
 DesenhaJipe PROC
-    lea ax, jipe
-    mov sprite_ptr, ax
-    mov sprite_w, JIPE_LARG
-    mov sprite_h, JIPE_ALT
+    mov si, OFFSET jipe
     mov ax, jipe_x
-    mov sprite_x, ax
-    mov ax, jipe_y
-    mov sprite_y, ax
+    mov bx, jipe_y
+    mov cx, JIPE_LARG
+    mov dx, JIPE_ALT
     call DesenhaSprite
     ret
 DesenhaJipe ENDP
@@ -2001,24 +1976,24 @@ TelaGameOver PROC
     lea si, game_over
     mov dh, 5
     mov dl, 0
-    mov bl, COR_VERM_CLARO
+    mov bl, 0Ch
     call PrintAt
     lea si, txt_final
     mov dh, 17
     mov dl, 12
-    mov bl, COR_BRANCO
+    mov bl, 0Fh
     call PrintAt
     mov ax, score
     call ConverteNumero
     lea si, num_buf
     mov dh, 17
     mov dl, 25
-    mov bl, COR_BRANCO
+    mov bl, 0Fh
     call PrintAt
     lea si, txt_enter
     mov dh, 21
     mov dl, 2
-    mov bl, COR_CINZA
+    mov bl, 08h
     call PrintAt
     call LimpaTeclado
     mov ah, 00h

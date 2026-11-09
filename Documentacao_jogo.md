@@ -16,6 +16,7 @@ O programa usa tres ideias principais:
 - A memoria de video do modo 13h inicia em `A000h` e possui 64000 bytes: `320 x 200` pixels.
 - O offset de um pixel `(x, y)` e calculado por `y * 320 + x`.
 - Cor `00h` nos sprites representa transparencia: esse pixel nao sobrescreve o fundo.
+- `DesenhaRet` e `DesenhaSprite` recebem os dados de desenho diretamente por registradores; assim, nao dependem de variaveis temporarias globais para X, Y, largura, altura e cor.
 
 ## Fluxo geral da partida
 
@@ -124,14 +125,14 @@ Essa ordem evita erros como desenhar o jipe em uma posicao antiga ou pontuar uma
 ### `DesenhaRet`
 
 - **Funcao:** desenha um retangulo preenchido.
-- **Entrada:** `rect_x`, `rect_y`, `rect_w`, `rect_h` e `rect_cor`.
+- **Entrada:** `AX` = X, `BX` = Y, `CX` = largura, `DX` = altura e `SI` = cor.
 - **Saida:** retangulo gravado no destino selecionado.
-- **Como funciona:** calcula o inicio de cada linha, grava `rect_w` pixels com `REP STOSB` e repete por `rect_h` linhas. Serve para limpar, criar o ceu, a base azul e o solo.
+- **Como funciona:** `BP` guarda a linha atual e `BX` preserva a coluna X. A rotina calcula o inicio de cada linha, grava `CX` pixels com `REP STOSB` na cor recebida em `SI` e repete por `DX` linhas. Serve para limpar, criar o ceu, a base azul e o solo, sem usar variaveis temporarias `rect_*`.
 
 ### `DesenhaSprite`
 
 - **Funcao:** desenha qualquer bitmap com transparencia.
-- **Entrada:** `sprite_ptr`, `sprite_w`, `sprite_h`, `sprite_x` e `sprite_y`.
+- **Entrada:** `SI` = endereco do bitmap, `AX` = X, `BX` = Y, `CX` = largura e `DX` = altura.
 - **Saida:** pixels nao zero do sprite aparecem no destino.
 - **Como funciona:** le cada byte com `LODSB`. Se o valor for zero, apenas avanca o destino; caso contrario, escreve o pixel. Por ser generica, e usada pelo jipe, naves, coracoes, relogio, crateras e rochas.
 
@@ -265,7 +266,7 @@ Essa ordem evita erros como desenhar o jipe em uma posicao antiga ou pontuar uma
 - **Funcao:** cria um grupo de uma, duas ou tres naves do mesmo tipo.
 - **Entrada:** semente aleatoria.
 - **Saida:** quantidade, tipo, coordenadas X e coordenadas Y das naves.
-- **Como funciona:** sorteia quantidade e tipo, usa espacamento horizontal de 44 pixels (30 pixels livres entre sprites de 14 pixels) e sorteia alturas entre as linhas 15 e 86. Naves nao usadas sao mantidas fora da tela.
+- **Como funciona:** sorteia quantidade e tipo. O valor `3` passado a `GeraAleatorio` representa os tres sprites existentes, portanto o tipo sorteado fica entre `0` e `2`. A rotina usa espacamento horizontal de 44 pixels (30 pixels livres entre sprites de 14 pixels) e sorteia alturas entre as linhas 15 e 86. Naves nao usadas sao mantidas fora da tela.
 
 ### `AtualizaNaves`
 
@@ -372,7 +373,7 @@ Essa ordem evita erros como desenhar o jipe em uma posicao antiga ou pontuar uma
 ### `DesenhaNaveSeVisivel`
 
 - **Funcao:** impede desenho de nave fora da tela.
-- **Entrada:** `sprite_x` e `sprite_y` preenchidos.
+- **Entrada:** os parametros do sprite ja estao nos registradores; `AX` contem a coordenada X.
 - **Saida:** nave desenhada ou ignorada.
 - **Como funciona:** compara a coordenada X com `NAVE_MAX_X`; se ainda houver espaco para o sprite inteiro, chama `DesenhaSprite`.
 
@@ -395,7 +396,7 @@ Essa ordem evita erros como desenhar o jipe em uma posicao antiga ou pontuar uma
 - **Funcao:** desenha o jipe na posicao atual.
 - **Entrada:** `jipe_x` e `jipe_y`.
 - **Saida:** jipe desenhado no buffer.
-- **Como funciona:** preenche os parametros genericos com o bitmap e dimensoes do jipe, depois chama `DesenhaSprite`.
+- **Como funciona:** carrega em registradores o bitmap, a posicao e as dimensoes do jipe, depois chama `DesenhaSprite`.
 
 ### `AguardaFrame`
 
