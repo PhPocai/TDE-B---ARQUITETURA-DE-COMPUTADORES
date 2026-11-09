@@ -193,7 +193,7 @@ buraco_01 db 6,6,0,0,0,0,0,0,0,0,0,0,6,6
           db 2,2,6,2,2,6,0,0,0,6,2,2,2,2
           db 2,2,2,2,2,2,6,6,6,2,2,2,2,2
 
-; Variacoes desenhadas pela equipe no main.asm; todas medem 14 x 7 pixels.
+          ; Variacoes desenhadas, todas medem 14 x 7 pixels.
 buraco_02 db 6,0,0,0,0,0,0,0,0,0,0,0,6,6
           db 2,6,0,0,0,0,0,0,0,0,6,6,6,2
           db 2,6,6,0,0,0,0,0,0,6,2,2,2,2
@@ -348,7 +348,7 @@ coracao_01 db 0,0,4,4,0,0,4,4,0,0,0,0,0,0,0,0,0,0
 ; Cenario convertido sera inserido aqui pelo conversor.
 
 
-; Cenario convertido dos bitmaps criados pela equipe.
+; Cenario convertido dos bitmaps.
 cenario_montanhas db 252 dup(00h), 9 dup(09h), 87 dup(00h), 09h, 9 dup(01h), 4 dup(09h), 38 dup(00h)
         db 204 dup(00h), 3 dup(09h), 44 dup(00h), 09h, 7 dup(01h), 2 dup(09h), 36 dup(00h)
         db 9 dup(09h), 42 dup(00h), 9 dup(01h), 5 dup(09h), 38 dup(00h)
@@ -1038,7 +1038,7 @@ MenuPrincipal ENDP
 ; Saida: retorna ao menu apos Game Over ou Esc.
 ; ------------------------------------------------------------
 IniciaPartida PROC
-    mov vidas, 
+    mov vidas, VIDAS_INICIAIS ; Restaura a quantidade de vidas definida para uma nova partida.
     mov score, 0
     mov tempo, TEMPO_INICIAL
     mov jipe_x, JIPE_INICIAL_X
@@ -1724,7 +1724,7 @@ DesenhaCenario PROC
     mov bx, SOLO_Y
     mov cx, TELA_LARG
     mov dx, 7
-    mov si, 02h
+    mov si, 0Eh
     call DesenhaRet
     ret
 DesenhaCenario ENDP
