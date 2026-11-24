@@ -71,6 +71,9 @@ MENU_NAVE_Y     EQU 82      ; Posicao vertical das naves decorativas do menu.
 HUD_CORACAO_X   EQU 145     ; Posicao horizontal do icone de vidas no HUD.
 HUD_RELOGIO_X   EQU 258     ; Posicao horizontal do icone de tempo no HUD.
 HUD_Y           EQU 2       ; Posicao vertical comum aos icones do HUD.
+HUD_ALT         EQU 15      ; Linhas reservadas ao HUD, excluidas da copia de cada frame.
+MENU_ANIM_Y     EQU 82      ; Primeira linha da faixa que contem os sprites do menu.
+MENU_ANIM_ALT   EQU 14      ; Altura da faixa animada; cobre o jipe e as tres naves.
 OFFSCREEN_WORD  EQU 60000   ; Valor de X usado para manter um objeto fora da tela.
 
 ; -----------------------------
@@ -107,7 +110,10 @@ cenario_desloc dw 0
 menu_opcao  db 0
 sair_jogo   db 0
 menu_anim_x dw 0
-aleatorio_seed dw 1
+hud_score   dw 0           ; Ultimo placar exibido; evita reimprimir sem mudanca.
+hud_vidas   db 0           ; Ultima quantidade de vidas exibida.
+hud_tempo   db 0           ; Ultimo tempo exibido em segundos.
+aleatorio_seed dw 10
 ; Segmento de destino usado pelas rotinas graficas: video ou buffer oculto.
 segmento_desenho dw SEG_VIDEO
 
@@ -147,7 +153,7 @@ sair   db "                ",218,196,196,196,196,196,196,196,191,"              
        db "                ",179," SAIR  ",179,"               ",13
        db "                ",192,196,196,196,196,196,196,196,217,"               ",0
        
-txt_ajuda   db "Setas: mover/menu   Cima: pular   Enter: selecionar   Esc: sair",0
+txt_ajuda   db "Setas: mover/menu Cima: pular Enter: selecionar Esc: sair",0
 
 txt_score   db "SCORE ",0
 
@@ -940,9 +946,9 @@ DDM_Fim:
 DesenhaDecoracaoMenu ENDP
 
 ; ------------------------------------------------------------
-; Funcao: avanca a animacao ciclica da tela inicial.
+; Funcao: avanca e apresenta somente a faixa animada da tela inicial.
 ; Entrada: menu_anim_x.
-; Saida: grupo anda para a direita e retorna ao inicio fora da tela.
+; Saida: grupo deslocado; faixa copiada pronta para a VGA, destino restaurado.
 ; ------------------------------------------------------------
 AtualizaMenuAnimacao PROC
     inc menu_anim_x
@@ -950,45 +956,68 @@ AtualizaMenuAnimacao PROC
     jbe AMA_Fim
     mov menu_anim_x, 0
 AMA_Fim:
+    ; Limpa somente a faixa no buffer e apresenta os quatro sprites prontos.
+    mov ax, SEG buffer_video
+    mov segmento_desenho, ax
+    xor ax, ax
+    mov bx, MENU_ANIM_Y
+    mov cx, TELA_LARG
+    mov dx, MENU_ANIM_ALT
+    xor si, si
+    call DesenhaRet
+    call DesenhaDecoracaoMenu
+    call AguardaRetraco
+    mov ax, MENU_ANIM_Y
+    mov dx, MENU_ANIM_ALT
+    call CopiaFaixaVideo
+    mov ax, SEG_VIDEO
+    mov segmento_desenho, ax
     ret
 AtualizaMenuAnimacao ENDP
 
 ; ------------------------------------------------------------
-; Funcao: tela inicial com menu Jogar/Sair.
+; Funcao: atualiza as caixas Jogar/Sair com a cor da selecao.
+; Entrada: menu_opcao (0 = Jogar, 1 = Sair), destino VGA.
+; Saida: caixas exibidas; titulo e faixa animada preservados.
+; ------------------------------------------------------------
+DesenhaOpcoesMenu PROC
+    lea si, jogar
+    mov dh, 13
+    mov dl, 0
+    mov bl, 0Fh
+    cmp menu_opcao, 0
+    jne DOM_JogarCor
+    mov bl, 0Ch
+DOM_JogarCor:
+    call PrintAt
+    lea si, sair
+    mov dh, 17
+    mov dl, 0
+    mov bl, 0Fh
+    cmp menu_opcao, 1
+    jne DOM_SairCor
+    mov bl, 0Ch
+DOM_SairCor:
+    call PrintAt
+    ret
+DesenhaOpcoesMenu ENDP
+
+; ------------------------------------------------------------
+; Funcao: controla o menu; desenha partes fixas somente ao entrar.
 ; Entrada: nenhuma.
 ; Saida: inicia jogo ou finaliza programa.
 ; ------------------------------------------------------------
 MenuPrincipal PROC
     call ModoVideo
-MP_Ciclo:
+MP_Abre:
+    ; Uma limpeza ao entrar no menu ou voltar da partida.
     call LimpaTela
     lea si, titulo
     mov dh, 2
     mov dl, 5
     mov bl, 0Ah
     call PrintAt
-    call DesenhaDecoracaoMenu
-
-    ; Cada opcao possui tres linhas; a cor indica a selecao atual.
-    lea si, jogar
-    mov dh, 13
-    mov dl, 0
-    mov bl, 0Fh
-    cmp menu_opcao, 0
-    jne MP_JogarCor
-    mov bl, 0Ch
-MP_JogarCor:
-    call PrintAt
-
-    lea si, sair
-    mov dh, 17
-    mov dl, 0
-    mov bl, 0Fh
-    cmp menu_opcao, 1
-    jne MP_SairCor
-    mov bl, 0Ch
-MP_SairCor:
-    call PrintAt
+    call DesenhaOpcoesMenu
 
     lea si, txt_ajuda
     mov dh, 23
@@ -996,6 +1025,7 @@ MP_SairCor:
     mov bl, 08h
     call PrintAt
 
+MP_Ciclo:
     ; Consulta a tecla sem bloquear para a decoracao continuar animada.
     mov ah, 01h
     int 16h
@@ -1013,12 +1043,13 @@ MP_SairCor:
     jmp MP_SemTecla
 MP_CimaBaixo:
     xor menu_opcao, 1
+    call DesenhaOpcoesMenu
     jmp MP_SemTecla
 MP_Enter:
     cmp menu_opcao, 0
     jne MP_Fim
     call IniciaPartida
-    jmp MP_Ciclo
+    jmp MP_Abre
 MP_SemTecla:
     call AtualizaMenuAnimacao
     call AguardaFrame
@@ -1057,6 +1088,10 @@ IniciaPartida PROC
     call GeraGrupoNaves
     mov cenario_desloc, 0
     mov sair_jogo, 0
+
+    ; Remove o menu uma vez; preserva o HUD nos frames seguintes.
+    call LimpaTela
+    call IniciaStatus
 
 LoopPartida:
     call LeEntrada
@@ -1513,7 +1548,7 @@ PV_Fim:
 PerdeVida ENDP
 
 ; ------------------------------------------------------------
-; Funcao: desenha frame completo do jogo.
+; Funcao: prepara a partida no buffer e apresenta a area abaixo do HUD.
 ; Entrada: estado atual.
 ; Saida: quadro completo e HUD sao exibidos sem limpar a tela visivel.
 ; ------------------------------------------------------------
@@ -1531,39 +1566,62 @@ DesenhaJogo PROC
     call ApresentaBuffer
     mov ax, SEG_VIDEO
     mov segmento_desenho, ax
-    ; O HUD e desenhado por ultimo e nao sera apagado durante o quadro atual.
+    ; A copia preserva o topo; so os valores alterados do HUD sao atualizados.
     call DesenhaStatus
     ret
 DesenhaJogo ENDP
 
 ; ------------------------------------------------------------
-; Funcao: apresenta o buffer completo na memoria de video.
+; Funcao: apresenta a area da partida sem sobrescrever o HUD.
 ; Entrada: buffer_video pronto e retraco vertical iniciado.
-; Saida: os 64000 pixels do buffer ocupam A000h.
+; Saida: linhas 15 a 199 atualizadas; primeiras 15 linhas preservadas.
 ; ------------------------------------------------------------
 ApresentaBuffer PROC
+    mov ax, HUD_ALT
+    mov dx, TELA_ALT - HUD_ALT
+    call CopiaFaixaVideo
+    ret
+ApresentaBuffer ENDP
+
+; ------------------------------------------------------------
+; Funcao: copia uma faixa horizontal pronta do buffer para a VGA.
+; Entrada: AX = primeira linha, DX = altura; faixa dentro da tela.
+; Saida: faixa apresentada, registradores preservados.
+; ------------------------------------------------------------
+CopiaFaixaVideo PROC
     push ax
+    push bx
     push cx
+    push dx
     push si
     push di
     push ds
     push es
+    ; Origem e destino usam a mesma linha; cada linha tem 320 bytes.
+    xor bx, bx
+    call CalculaOffset
+    mov si, OFFSET buffer_video
+    add si, di
+    mov ax, dx
+    mov bx, TELA_LARG / 2
+    mul bx
+    mov cx, ax
     mov ax, SEG buffer_video
     mov ds, ax
-    mov si, OFFSET buffer_video
     mov ax, SEG_VIDEO
     mov es, ax
-    xor di, di
-    mov cx, 32000
+    cld
     rep movsw
     pop es
     pop ds
     pop di
     pop si
+    pop dx
     pop cx
+    pop bx
     pop ax
     ret
-ApresentaBuffer ENDP
+CopiaFaixaVideo ENDP
 
 ; ------------------------------------------------------------
 ; Funcao: aguarda o retraco vertical da VGA.
@@ -1725,17 +1783,40 @@ DesenhaCenario PROC
 DesenhaCenario ENDP
 
 ; ------------------------------------------------------------
-; Funcao: desenha score, vidas e tempo.
-; Entrada: score, vidas e tempo.
-; Saida: barra de status exibida.
+; Funcao: inicializa os elementos fixos da barra de status.
+; Entrada: tela limpa e segmento_desenho apontando para a VGA.
+; Saida: rotulo, relogio e valores iniciais exibidos; cache preparado.
 ; ------------------------------------------------------------
-DesenhaStatus PROC
+IniciaStatus PROC
     lea si, txt_score
     mov dh, 0
     mov dl, 1
     mov bl, 0Fh
     call PrintAt
+    mov si, OFFSET relogio
+    mov ax, HUD_RELOGIO_X
+    mov bx, HUD_Y
+    mov cx, RELOGIO_LARG
+    mov dx, RELOGIO_ALT
+    call DesenhaSprite
+    ; Valores diferentes dos iniciais obrigam a primeira atualizacao.
+    mov hud_score, 0FFFFh
+    mov hud_vidas, 0FFh
+    mov hud_tempo, 0FFh
+    call DesenhaStatus
+    ret
+IniciaStatus ENDP
+
+; ------------------------------------------------------------
+; Funcao: atualiza apenas os campos do HUD que mudaram.
+; Entrada: score, vidas, tempo e ultimos valores exibidos (hud_*).
+; Saida: campos alterados exibidos; cache atualizado; demais preservados.
+; ------------------------------------------------------------
+DesenhaStatus PROC
     mov ax, score
+    cmp ax, hud_score
+    je DS_Vidas
+    mov hud_score, ax
     call ConverteNumero
     lea si, num_buf
     mov dh, 0
@@ -1743,6 +1824,20 @@ DesenhaStatus PROC
     mov bl, 0Fh
     call PrintAt
 
+DS_Vidas:
+    mov al, vidas
+    cmp al, hud_vidas
+    je DS_Tempo
+    mov hud_vidas, al
+    ; Limpa o icone antigo para nao deixar coracoes de vidas perdidas.
+    mov ax, HUD_CORACAO_X
+    mov bx, HUD_Y
+    mov cx, CORACAO_LARG
+    mov dx, CORACAO_ALT
+    xor si, si
+    call DesenhaRet
+    cmp vidas, 0
+    je DS_Tempo
     cmp vidas, VIDAS_INICIAIS
     je DS_Cor3
     cmp vidas, 2
@@ -1762,13 +1857,11 @@ DS_CorOk:
     mov dx, CORACAO_ALT
     call DesenhaSprite
 
-    mov si, OFFSET relogio
-    mov ax, HUD_RELOGIO_X
-    mov bx, HUD_Y
-    mov cx, RELOGIO_LARG
-    mov dx, RELOGIO_ALT
-    call DesenhaSprite
-
+DS_Tempo:
+    mov al, tempo
+    cmp al, hud_tempo
+    je DStatus_Fim
+    mov hud_tempo, al
     ; O relogio ocupa as colunas 32 a 34; o numero inicia na coluna 36.
     xor ax, ax
     mov al, tempo
@@ -1778,6 +1871,7 @@ DS_CorOk:
     mov dl, 36
     mov bl, 0Ch
     call PrintAt
+DStatus_Fim:
     ret
 DesenhaStatus ENDP
 
