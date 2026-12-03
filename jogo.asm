@@ -11,13 +11,19 @@ TELA_LARG       EQU 320    ; Largura da tela VGA: 320 pixels por linha.
 TELA_ALT        EQU 200    ; Altura da tela VGA: 200 linhas de pixels.
 SOLO_Y          EQU 193    ; Linha inicial do solo na parte inferior da tela.
 SEG_VIDEO       EQU 0A000h ; Segmento de memoria da tela no modo de video 13h.
+FONTE_LARG      EQU 8      ; Largura, em pixels, do caractere da BIOS no modo 13h.
+TELA_COLUNAS    EQU TELA_LARG / FONTE_LARG ; Quantidade de caracteres por linha: 40.
+MENU_AJUDA_LIN  EQU 23     ; Linha das instrucoes, perto da base da tela inicial.
+FIM_AJUDA_LIN   EQU 23     ; Linha da mensagem de retorno, bem abaixo do placar final.
 
 FUNDO_LARGURA EQU 400      ; Largura do sprite do fundo; excede a tela para permitir rolagem.
 FUNDO_ALTURA  EQU 48       ; Altura, em pixels, de cada faixa do fundo.
 
 ; As faixas se sobrepoem: o terreno verde cobre a base das montanhas azuis.
 CENARIO_MONTANHAS_Y EQU 105 ; Linha Y onde a faixa de montanhas comeca.
-CENARIO_TERRENO_Y   EQU 145 ; Linha Y onde a faixa verde do terreno comeca.
+CENARIO_TERRENO_Y   EQU 125 ; Sobe o bitmap 20 px: seu vale mais baixo fica no topo do salto (Y=168).
+CENARIO_TERRENO_BASE_Y EQU CENARIO_TERRENO_Y + FUNDO_ALTURA ; Linha imediatamente abaixo do bitmap verde.
+CENARIO_TERRENO_BASE_ALT EQU SOLO_Y - CENARIO_TERRENO_BASE_Y ; Completa a base verde ate a pista, sem cobrir o relevo.
 CENARIO_BASE_Y      EQU CENARIO_MONTANHAS_Y + FUNDO_ALTURA ; Linha imediatamente apos as montanhas.
 CENARIO_BASE_ALT    EQU SOLO_Y - CENARIO_BASE_Y ; Altura da area azul entre montanhas e solo.
 CENARIO_MAX_DESLOC  EQU FUNDO_LARGURA - 1 ; Maior deslocamento antes de reiniciar o fundo.
@@ -153,7 +159,9 @@ sair   db "                ",218,196,196,196,196,196,196,196,191,"              
        db "                ",179," SAIR  ",179,"               ",13
        db "                ",192,196,196,196,196,196,196,196,217,"               ",0
        
-txt_ajuda   db "Setas: mover/menu Cima: pular Enter: selecionar Esc: sair",0
+txt_ajuda   db "Setas: mover/pular Enter: OK Esc: sair",0
+TXT_AJUDA_TAM EQU $ - txt_ajuda - 1 ; Comprimento sem o terminador zero.
+MENU_AJUDA_COL EQU (TELA_COLUNAS - TXT_AJUDA_TAM) / 2 ; Centraliza a unica linha.
 
 txt_score   db "SCORE ",0
 
@@ -169,7 +177,9 @@ game_over db "      ____     _     __  __  _____      ",13
           db "     \___/   \_/   |_____||_| \_\(_)    ",0
           
 txt_final   db "SCORE FINAL ",0
-txt_enter   db "Pressione qualquer tecla para voltar ao menu",0
+txt_enter   db "Qualquer tecla para voltar ao menu",0
+TXT_ENTER_TAM EQU $ - txt_enter - 1 ; Comprimento sem o terminador zero.
+FIM_AJUDA_COL EQU (TELA_COLUNAS - TXT_ENTER_TAM) / 2 ; Centraliza a mensagem de retorno.
 
 ; ============================================================
 ; Sprites desenhados manualmente
@@ -1020,8 +1030,8 @@ MP_Abre:
     call DesenhaOpcoesMenu
 
     lea si, txt_ajuda
-    mov dh, 23
-    mov dl, 1
+    mov dh, MENU_AJUDA_LIN
+    mov dl, MENU_AJUDA_COL
     mov bl, 08h
     call PrintAt
 
@@ -1772,6 +1782,15 @@ DesenhaCenario PROC
     mov faixa_transparente, 1
     call DesenhaFaixaCenario
 
+    ; Continua somente abaixo do bitmap, cuja ultima linha e toda verde-claro.
+    ; O contorno e os detalhes originais das montanhas permanecem intactos.
+    xor ax, ax
+    mov bx, CENARIO_TERRENO_BASE_Y
+    mov cx, TELA_LARG
+    mov dx, CENARIO_TERRENO_BASE_ALT
+    mov si, 0Ah
+    call DesenhaRet
+
     ; Faixa amarela onde buracos e pedras se deslocam.
     xor ax, ax
     mov bx, SOLO_Y
@@ -2080,8 +2099,8 @@ TelaGameOver PROC
     mov bl, 0Fh
     call PrintAt
     lea si, txt_enter
-    mov dh, 21
-    mov dl, 2
+    mov dh, FIM_AJUDA_LIN
+    mov dl, FIM_AJUDA_COL
     mov bl, 08h
     call PrintAt
     call LimpaTeclado
