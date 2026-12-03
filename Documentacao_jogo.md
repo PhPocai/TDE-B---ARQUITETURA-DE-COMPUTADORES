@@ -1,4 +1,4 @@
-# Documentacao didatica do `jogo.asm`
+# Documentacao Moon Patrol `jogo,asm`
 
 Este documento explica o arquivo `jogo.asm`, uma implementacao em Assembly 8086 do jogo Moon Patrol simplificado, executada no modo grafico `13h` (320 x 200 pixels).
 
