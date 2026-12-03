@@ -1,6 +1,6 @@
 # Moon Patrol — lógica detalhada das 44 PROCs
 
-Análise estática do arquivo `jogo.asm` enviado nesta conversa. As explicações abaixo descrevem as instruções presentes nesse arquivo; não representam confirmação de execução ou montagem no GUI Turbo Assembler.
+Análise estática do arquivo `jogo.asm`  As explicações abaixo descrevem as instruções presentes nesse arquivo; não representam confirmação de execução ou montagem no GUI Turbo Assembler.
 
 ## Como ler o programa
 
